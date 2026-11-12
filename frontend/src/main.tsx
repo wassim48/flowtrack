@@ -40,9 +40,11 @@ function ProjectBoard({project,onLostAccess}:{project:Project;onLostAccess:(id:n
   const [busy,setBusy] = useState(false)
   const [feedback,setFeedback] = useState('')
   const [revision,reload] = useState(0)
+  const boardRequest=useRef<AbortController|null>(null)
   useEffect(()=>watchBoard(project.id,()=>reload(n=>n+1)),[project.id])
   useEffect(() => {
     const controller = new AbortController()
+    boardRequest.current=controller
     setError(''); setBusy(true)
     Promise.all([api<Board>('/projects/'+project.id+'/board',{signal:controller.signal}),api<Member[]>('/projects/'+project.id+'/members',{signal:controller.signal})])
       .then(([data,team]) => {if (!controller.signal.aborted) {setBoard(data);setMembers(team)}})
@@ -114,7 +116,14 @@ function ProjectBoard({project,onLostAccess}:{project:Project;onLostAccess:(id:n
     {!visibleBoard[status].length && <p className="empty">{board[status].length ? "Aucun résultat dans cette colonne" : "Aucun ticket"}</p>}</section>)}</div>}
     </div>
     {history && <HistoryDialog projectId={project.id} ticket={history} close={()=>setHistory(null)}/>}
-    {editing && <TicketEditor key={editing.issueNumber} ticket={editing} members={members} writable={writable} projectId={project.id} close={()=>setEditing(null)} saved={result=>{setFeedback(editing.issueKey+" "+result);setEditing(null);reload(r=>r+1)}}/>}</main>
+    {editing && <TicketEditor key={editing.issueNumber} ticket={editing} members={members} writable={writable} projectId={project.id} close={()=>setEditing(null)} saved={(result,updated)=>{
+      // A board read started before the save must not restore the old ticket.
+      boardRequest.current?.abort()
+      setBoard(current=>current && Object.fromEntries(columns.map(status=>[status,
+        current[status].flatMap(ticket=>ticket.issueNumber!==editing.issueNumber ? [ticket] : updated ? [updated] : [])
+      ])) as Board|null)
+      setFeedback(editing.issueKey+" "+result);setEditing(null);reload(r=>r+1)
+    }}/>}</main>
 }
 function HistoryDialog({projectId,ticket,close}:{projectId:number;ticket:Ticket;close:()=>void}) {
   const ref=useRef<HTMLDialogElement>(null)
@@ -137,7 +146,7 @@ function TicketFields({ticket,members}:{ticket?:Ticket;members:Member[]}) {
     <label>Priorité<select name="priority" defaultValue={ticket?.priority || 'MEDIUM'}>{Object.entries(priorities).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
   </>
 }
-function TicketEditor({ticket,projectId,close,saved,members,writable}:{members:Member[];writable:boolean;ticket:Ticket;projectId:number;close:()=>void;saved:(result:string)=>void}) {
+function TicketEditor({ticket,projectId,close,saved,members,writable}:{members:Member[];writable:boolean;ticket:Ticket;projectId:number;close:()=>void;saved:(result:string,updated?:Ticket)=>void}) {
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(false)
   const ref=useRef<HTMLDialogElement>(null)
@@ -151,8 +160,8 @@ function TicketEditor({ticket,projectId,close,saved,members,writable}:{members:M
       if(!title){setError('Saisissez un titre.');return}
       setBusy(true);setError('')
       try {
-        await api('/projects/'+projectId+'/issues/'+ticket.issueNumber,{method:'PATCH',body:JSON.stringify({title,labels:String(data.get('labels') || '').split(',').map(s=>s.trim()).filter(Boolean),description:data.get('description'),priority:data.get('priority'),assignment:{userId:Number(data.get('assignee'))||null},planning:{dueDate:data.get('dueDate') || null,storyPoints:data.get('storyPoints')===''?null:Number(data.get('storyPoints'))},expectedVersion:ticket.version})})
-        saved('mis à jour.')
+        const updated=await api<Ticket>('/projects/'+projectId+'/issues/'+ticket.issueNumber,{method:'PATCH',body:JSON.stringify({title,labels:String(data.get('labels') || '').split(',').map(s=>s.trim()).filter(Boolean),description:data.get('description'),priority:data.get('priority'),assignment:{userId:Number(data.get('assignee'))||null},planning:{dueDate:data.get('dueDate') || null,storyPoints:data.get('storyPoints')===''?null:Number(data.get('storyPoints'))},expectedVersion:ticket.version})})
+        saved('mis à jour.',updated)
       } catch(e){setError(e instanceof ApiError && e.status===409 ? 'Le ticket a changé. Copiez vos modifications, fermez la fiche et actualisez le tableau.' : message(e))}
       finally{setBusy(false)}
     }}>
