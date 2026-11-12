@@ -18,6 +18,21 @@ public class MemberController {
 
     public record AddMember(@NotBlank @Email String email, @NotNull ProjectRole role) {}
 
+    public record RoleRequest(@NotNull ProjectRole role,@NotNull ProjectRole expectedRole) {}
+
+    @PatchMapping("/{userId}")
+    public MembershipService.Member role(@PathVariable long projectId,@PathVariable long userId,
+            @Valid @RequestBody RoleRequest request,@AuthenticationPrincipal Jwt jwt) {
+        return service.changeRole(projectId,userId,request.expectedRole(),request.role(),jwt);
+    }
+
+    @DeleteMapping("/{userId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void remove(@PathVariable long projectId,@PathVariable long userId,
+                       @RequestParam ProjectRole expectedRole,@AuthenticationPrincipal Jwt jwt) {
+        service.remove(projectId,userId,expectedRole,jwt);
+    }
+
     @GetMapping
     public List<MembershipService.Member> list(@PathVariable long projectId, @AuthenticationPrincipal Jwt jwt) {
         return service.list(projectId, jwt);

@@ -10,6 +10,8 @@ import java.util.Optional;
 public interface ProjectMemberRepository
         extends JpaRepository<ProjectMember, ProjectMemberId> {
 
+    long countByProject_IdAndRole(Long projectId,com.flowtrack.projects.domain.ProjectRole role);
+
     List<ProjectMember> findByProject_Id(Long projectId);
 
     boolean existsByProject_IdAndUser_Id(Long projectId, Long userId);

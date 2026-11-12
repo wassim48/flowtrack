@@ -52,7 +52,7 @@ public class ProjectStreams {
     }
 
     // Each API instance broadcasts to its own connected browsers.
-    @KafkaListener(topics={"flowtrack.issue.events","flowtrack.sprint.events"},groupId="flowtrack-live-${random.uuid}",
+    @KafkaListener(topics={"flowtrack.issue.events","flowtrack.sprint.events","flowtrack.membership.events"},groupId="flowtrack-live-${random.uuid}",
             autoStartup="${flowtrack.live.enabled:true}",properties="auto.offset.reset=latest")
     public void changed(String raw) throws Exception {
         long project = Long.parseLong(json.readTree(raw).required("projectId").asText());

@@ -50,8 +50,8 @@ public class SprintService {
     }
 
     private Sprint writable(long project,long id,long version,Jwt actor) {
-        access(project,actor,true);
         projects.findByIdForUpdate(project).orElseThrow();
+        access(project,actor,true);
         var sprint=find(project,id);
         if(sprint.version()!=version) throw conflict("Sprint changed. Reload before retrying.");
         return sprint;
@@ -70,8 +70,8 @@ public class SprintService {
 
     @Transactional
     public Sprint create(long project,String name,String goal,LocalDate start,LocalDate end,Jwt actor) {
-        long author=access(project,actor,true);
         projects.findByIdForUpdate(project).orElseThrow();
+        long author=access(project,actor,true);
         if(name.isBlank() || end.isBefore(start))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid name or date range");
         long id=db.queryForObject("INSERT INTO sprints(project_id,name,goal,start_date,end_date) VALUES(?,?,?,?,?) RETURNING id",

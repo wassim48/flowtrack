@@ -8,6 +8,7 @@ import {Activity} from './Activity'
 import {watchBoard} from './watchBoard'
 import {BoardFilters,matchesFilters,emptyFilters,type Filters} from './BoardFilters'
 import {Sprints} from './Sprints'
+import {Members} from './Members'
 import './style.css'
 
 type Project = {id:number; name:string; projectKey:string}
@@ -15,25 +16,7 @@ const message = (e:unknown) => e instanceof Error ? e.message : 'Connexion impos
 const priorities:Record<string,string> = {LOW:'Basse',MEDIUM:'Normale',HIGH:'Haute',CRITICAL:'Critique'}
 const types:Record<string,string> = {TASK:'Tâche',BUG:'Anomalie',STORY:'Récit utilisateur'}
 type Member = {id:number; name:string; role:string; currentUser:boolean}
-const roles:Record<string,string> = {MEMBER:'Membre',VIEWER:'Lecture seule',PROJECT_ADMIN:'Administrateur'}
-function Team({projectId,projectKey,members,added}:{projectId:number;projectKey:string;members:Member[];added:(member:Member)=>void}) {
-  const [error,setError]=useState('')
-  const [busy,setBusy]=useState(false)
-  return <details><summary>Membres ({members.length})</summary><ul>{members.map(m=><li key={m.id}>{m.name} · {roles[m.role]}</li>)}</ul>
-    {members.some(m=>m.currentUser && m.role==='PROJECT_ADMIN') && <form className="create" onSubmit={async e=>{
-      e.preventDefault()
-      if(busy)return
-      const form=e.currentTarget, data=new FormData(form)
-      setBusy(true);setError('')
-      try {
-        added(await api<Member>('/projects/'+projectId+'/members',{method:'POST',body:JSON.stringify({email:String(data.get('email')).trim(),role:data.get('role')})}))
-        form.reset()
-      } catch(e){setError(e instanceof ApiError && e.status===404?'Compte introuvable. Cette personne doit d’abord se connecter à FlowTrack.':e instanceof ApiError && e.status===409?'Cette personne fait déjà partie du projet.':message(e))}
-      finally{setBusy(false)}
-    }}><label>Adresse e-mail<input type="email" name="email" required/></label><label>Rôle<select name="role">{Object.entries(roles).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
-    {error && <p role="alert">{error}</p>}<button disabled={busy}>Ajouter à {projectKey}</button></form>}</details>
-}
-function ProjectBoard({project}:{project:Project}) {
+function ProjectBoard({project,onLostAccess}:{project:Project;onLostAccess:(id:number)=>void}) {
   const [view,setView]=useState<'board'|'sprints'>('board')
   const [filters,setFilters]=useState<Filters>({...emptyFilters})
   const [members,setMembers]=useState<Member[]>([])
@@ -63,7 +46,11 @@ function ProjectBoard({project}:{project:Project}) {
     setError(''); setBusy(true)
     Promise.all([api<Board>('/projects/'+project.id+'/board',{signal:controller.signal}),api<Member[]>('/projects/'+project.id+'/members',{signal:controller.signal})])
       .then(([data,team]) => {if (!controller.signal.aborted) {setBoard(data);setMembers(team)}})
-      .catch(e => {if (!controller.signal.aborted) setError(message(e))})
+      .catch(e => {
+        if(controller.signal.aborted)return
+        if(e instanceof ApiError && e.status===403){setBoard(null);setMembers([]);setEditing(null);setHistory(null);onLostAccess(project.id)}
+        else setError(message(e))
+      })
       .finally(() => {if (!controller.signal.aborted) setBusy(false)})
     return () => controller.abort()
   },[project.id,revision])
@@ -93,7 +80,7 @@ function ProjectBoard({project}:{project:Project}) {
     <div className="project-views" role="group" aria-label="Vue du projet"><button aria-pressed={view==='board'} onClick={()=>setView('board')}>Tableau</button><button aria-pressed={view==='sprints'} onClick={()=>setView('sprints')}>Sprints</button></div>
     {view==='sprints' && <Sprints projectId={project.id} admin={members.some(m=>m.currentUser && m.role==='PROJECT_ADMIN')} revision={revision}/>}
     <div hidden={view!=='board'}>
-    {board && <Team projectKey={project.projectKey} projectId={project.id} members={members} added={m=>setMembers(list=>[...list,m])}/>}
+    {board && <Members projectKey={project.projectKey} projectId={project.id} members={members} changed={()=>reload(n=>n+1)}/>}
     {board && writable && <NewTicket members={members} projectId={project.id} onCreated={key=>{setFeedback(key+' ajouté dans « À faire ».');reload(r=>r+1)}}/>}
     {board && <BoardFilters value={filters} onChange={setFilters} members={members} visible={visibleCount} total={totalCount} availableLabels={Array.from(new Set(columns.flatMap(status=>board[status].flatMap(ticket=>ticket.labels || [])))).sort()}/>}
     {board && visibleCount===0 && totalCount>0 && <p role="status">Aucun ticket ne correspond aux filtres. Modifiez-les ou cliquez sur « Effacer les filtres ».</p>}
@@ -240,10 +227,15 @@ function Workspace(){
   const storageKey='flowtrack:project:'+auth.subject
   function chooseProject(id:number){select(id);sessionStorage.setItem(storageKey,String(id));setCreating(false)}
   useEffect(()=>{api<{username:string;email:string}>('/me').then(profile=>{setUsername(profile.username || profile.email);return api<Project[]>('/projects')}).then(rows=>{setProjects(rows);select(rows.find(p=>p.id===Number(sessionStorage.getItem(storageKey)))?.id || rows[0]?.id || 0)}).catch(e=>setError(message(e)))},[])
+  function lostAccess(projectId:number){
+    setProjects(rows=>rows?.filter(p=>p.id!==projectId) || [])
+    chooseProject(projects?.find(p=>p.id!==projectId)?.id || 0)
+    setError('Votre accès à ce projet a été retiré.')
+  }
   function created(p:Project){setProjects(list=>[...(list || []),p]);chooseProject(p.id)}
   const project=projects?.find(p=>p.id===id)
   return <><nav><strong>FlowTrack</strong>{projects?.length ? <label>Projet <select value={id} onChange={e=>{chooseProject(Number(e.target.value))}}>{projects.map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</select></label> : null}{!!projects?.length && <button onClick={()=>setCreating(!creating)}>{creating ? "Retour au tableau" : "+ Nouveau projet"}</button>}<span className="session-account">Compte connecté : <b>{username || 'Chargement…'}</b></span><Inbox/><button onClick={()=>auth.logout({redirectUri:location.origin})}>Déconnexion</button></nav>
-  {creating ? <main><FirstProject onCreated={created}/></main> : project ? <ProjectBoard key={project.id} project={project}/> : <main><h1>Mes projets</h1><p role="status">{error || (projects ? 'Aucun projet associé à votre compte.' : 'Chargement des projets…')}</p>{projects?.length===0 && <FirstProject onCreated={created}/>}{error && <button onClick={()=>location.reload()}>Réessayer</button>}</main>}</>
+  {creating ? <main><FirstProject onCreated={created}/></main> : project ? <ProjectBoard key={project.id} project={project} onLostAccess={lostAccess}/> : <main><h1>Mes projets</h1><p role="status">{error || (projects ? 'Aucun projet associé à votre compte.' : 'Chargement des projets…')}</p>{projects?.length===0 && <FirstProject onCreated={created}/>}{error && <button onClick={()=>location.reload()}>Réessayer</button>}</main>}</>
 }
 const root=createRoot(document.getElementById('root')!)
 root.render(<main><p role="status">Connexion à FlowTrack…</p></main>)

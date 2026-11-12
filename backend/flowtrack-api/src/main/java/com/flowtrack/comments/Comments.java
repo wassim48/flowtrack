@@ -23,10 +23,11 @@ public class Comments {
     private final ProjectMemberRepository members;
     private final JdbcTemplate db;
     private final IssueEvents events;
+    private final com.flowtrack.projects.persistence.ProjectRepository projects;
 
     public Comments(IssueService issues, UserService users, ProjectMemberRepository members,
-                    JdbcTemplate db, IssueEvents events) {
-        this.issues=issues; this.users=users; this.members=members; this.db=db; this.events=events;
+                    JdbcTemplate db, IssueEvents events,com.flowtrack.projects.persistence.ProjectRepository projects) {
+        this.issues=issues; this.users=users; this.members=members; this.db=db; this.events=events;this.projects=projects;
     }
 
     public record Comment(long id,String author,String body,OffsetDateTime createdAt) {}
@@ -43,6 +44,7 @@ public class Comments {
 
     @Transactional
     public Comment add(long project,long number,String body,Jwt actor) {
+        projects.findByIdForUpdate(project).orElseThrow(()->new AccessDeniedException("Project membership required"));
         var issue = issues.getIssue(project,number,actor);
         var author = users.getOrCreateUser(actor);
         members.findByProject_IdAndUser_Id(project,author.getId()).filter(m->m.getRole()!=ProjectRole.VIEWER)

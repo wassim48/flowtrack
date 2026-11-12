@@ -11,6 +11,8 @@ import java.util.Optional;
 
 public interface IssueRepository extends JpaRepository<Issue, Long> {
 
+    List<Issue> findByProject_IdAndAssignee_Id(Long projectId,Long userId);
+
     interface StatusCount {
         com.flowtrack.issues.domain.IssueStatus getStatus();
         long getTotal();

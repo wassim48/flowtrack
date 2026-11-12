@@ -98,6 +98,11 @@ public class IssueService {
     public Issue createIssue(Long projectId,String title,String description,IssueType issueType,IssuePriority priority,
                              Long assigneeId,java.time.LocalDate dueDate,Integer storyPoints,java.util.List<String> names,Jwt jwt) {
         User reporter = userService.getOrCreateUser(jwt);
+        Project project = projectRepository.findByIdForUpdate(projectId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Project not found"
+                ));
 
         var membership = memberRepository
                 .findByProject_IdAndUser_Id(projectId, reporter.getId())
@@ -112,11 +117,7 @@ public class IssueService {
         }
 
         creationLimit.check(reporter.getKeycloakId());
-        Project project = projectRepository.findByIdForUpdate(projectId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Project not found"
-                ));
+
 
         Long issueNumber = project.allocateNextIssueNumber();
 
@@ -286,10 +287,10 @@ public class IssueService {
     @Transactional
     public void delete(Long projectId, Long number, long expectedVersion, Jwt jwt) {
         User user = userService.getOrCreateUser(jwt);
+        projectRepository.findByIdForUpdate(projectId).orElseThrow(()->new AccessDeniedException("Project membership required"));
         memberRepository.findByProject_IdAndUser_Id(projectId, user.getId())
                 .filter(member -> member.getRole() == ProjectRole.PROJECT_ADMIN)
                 .orElseThrow(() -> new AccessDeniedException("Project administrator required"));
-        projectRepository.findByIdForUpdate(projectId).orElseThrow();
         Issue issue = findVersionedIssue(projectId, number, expectedVersion);
         events.record("ISSUE_DELETED", issue, jwt, Map.of());
         issueRepository.delete(issue);
@@ -319,12 +320,12 @@ public class IssueService {
 
     private Issue editableIssue(Long projectId, Long number, long expectedVersion, Jwt jwt) {
         User user = userService.getOrCreateUser(jwt);
+        projectRepository.findByIdForUpdate(projectId).orElseThrow(()->new AccessDeniedException("Project membership required"));
         var membership = memberRepository.findByProject_IdAndUser_Id(projectId, user.getId())
                 .orElseThrow(() -> new AccessDeniedException("Project membership required"));
         if (membership.getRole() == ProjectRole.VIEWER) {
             throw new AccessDeniedException("Viewers cannot edit issues");
         }
-        projectRepository.findByIdForUpdate(projectId).orElseThrow();
         return findVersionedIssue(projectId, number, expectedVersion);
     }
 
