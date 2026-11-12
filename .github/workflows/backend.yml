@@ -1,4 +1,7 @@
 name: Backend CI
+concurrency:
+  group: backend-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 on:
   pull_request:
   push:
@@ -42,4 +45,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: backend-test-reports
-          path: backend/flowtrack-api/target/surefire-reports/TEST-*.xml
+          retention-days: 7
+          path: |
+            backend/flowtrack-api/target/surefire-reports/TEST-*.xml
+            backend/flowtrack-api/target/site/jacoco/

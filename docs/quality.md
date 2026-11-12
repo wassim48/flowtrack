@@ -1,0 +1,57 @@
+# Automated validation
+
+GitHub Actions runs the following checks on pull requests, pushes to `main`, and manual dispatch:
+
+| Job | Checks | Reports |
+| --- | --- | --- |
+| Backend | Java 21, Maven clean verify, integration tests with Docker | Surefire XML and JaCoCo HTML/XML |
+| Frontend | Node 22, clean npm install, TypeScript/Vite build, Vitest | Job log |
+| Browser | Fresh PostgreSQL, Kafka and Keycloak; multi-user Chromium scenario | Playwright HTML, JUnit XML, failure traces/screenshots |
+
+The browser job starts after frontend validation. The backend job runs independently. A newer run cancels the previous run for the same workflow and branch. Reports are retained for seven days. These workflows validate changes; they do not deploy the application.
+
+## Backend
+
+Docker and Java 21 must be available. From `backend/flowtrack-api`:
+
+```powershell
+.\mvnw.cmd clean verify
+```
+
+On Linux/macOS, use `bash mvnw clean verify`. Coverage is generated during `verify`, not just `test`. Open `target/site/jacoco/index.html`; machine-readable counters are in `target/site/jacoco/jacoco.xml`. There is no coverage threshold yet: the report is a baseline for identifying untested behavior, not a guarantee of correctness.
+
+## Frontend
+
+From `frontend` with Node 22:
+
+```sh
+npm ci
+npm run build
+npm test
+```
+
+On Windows, stop the Vite development server before `npm ci` if it locks the esbuild executable. Restart it with `npm run dev` afterwards.
+
+## Browser scenario
+
+Docker, Java 21 and Node must be available. From `frontend`:
+
+```sh
+npx --no-install playwright install --with-deps chromium
+npm run test:e2e
+```
+
+To use an installed Edge browser on Windows:
+
+```powershell
+$env:PLAYWRIGHT_CHANNEL='msedge'
+npm run test:e2e
+```
+
+The runner generates temporary Alice, Bob and Carol accounts and starts isolated containers on ports 25432, 29092 and 18081, with an API on 18080 and a frontend on 15173. It removes its own containers and temporary realm after the run. Existing application projects and accounts are not used.
+
+The scenario checks project isolation, ticket planning fields and labels, assignment, comments/history, Kanban transitions and live refresh, filters, sprint lifecycle, and membership changes with open sessions. It includes viewer restrictions and access revocation.
+
+Set `CI=true` to produce `playwright-report/index.html` and `test-results/results.xml`. Traces and screenshots are retained on failure. Reports can contain synthetic ticket content and browser diagnostics; they are ignored by Git and have limited artifact retention in CI.
+
+The CI environment uses Chromium on Linux. A local Edge run verifies the scenario locally; the first hosted run must still be inspected after publishing workflow changes.

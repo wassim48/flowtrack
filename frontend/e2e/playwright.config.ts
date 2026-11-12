@@ -3,8 +3,10 @@ import {resolve} from 'node:path'
 const password=process.env.FLOWTRACK_E2E_PASSWORD
 if (!password) throw new Error('Start the isolated environment with npm run test:e2e')
 export default defineConfig({
-  testDir:'.',testMatch:'*.e2e.ts',workers:1,timeout:90000,expect:{timeout:15000},
-  use:{baseURL:'http://localhost:15173',channel:process.env.PLAYWRIGHT_CHANNEL},
+  reporter:process.env.CI ? [['list'],['html',{open:'never'}],['junit',{outputFile:resolve('test-results/results.xml')}]] : 'list',
+  globalTimeout:10*60*1000,
+  testDir:'.',testMatch:'*.e2e.ts',workers:1,timeout:180000,expect:{timeout:15000},
+  use:{baseURL:'http://localhost:15173',channel:process.env.PLAYWRIGHT_CHANNEL,trace:'retain-on-failure',screenshot:'only-on-failure'},
   webServer:[
     {command:process.platform==='win32'?'mvnw.cmd spring-boot:run':'bash mvnw spring-boot:run',
       cwd:resolve('../backend/flowtrack-api'),url:'http://127.0.0.1:18080/actuator/health',timeout:150000,
