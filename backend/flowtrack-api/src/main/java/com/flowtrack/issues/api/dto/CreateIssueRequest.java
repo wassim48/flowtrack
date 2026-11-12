@@ -17,6 +17,9 @@ public record CreateIssueRequest(
         @NotNull
         IssueType issueType,
         IssuePriority priority,
-        Long assigneeId
+        Long assigneeId,
+        java.time.LocalDate dueDate,
+        @jakarta.validation.constraints.Min(0) @jakarta.validation.constraints.Max(1000) Integer storyPoints,
+        @Size(max=10) java.util.List<@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=40) String> labels
 ) {
 }

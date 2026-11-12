@@ -33,7 +33,7 @@ public class BoardCache {
 
     public Map<IssueStatus,List<IssueResponse>> get(long projectId, UUID revision,
             Supplier<Map<IssueStatus,List<IssueResponse>>> load) {
-        return read("flowtrack:board:v1:" + projectId + ":" + revision, BOARD, load);
+        return read("flowtrack:board:v3:" + projectId + ":" + revision, BOARD, load);
     }
 
     public Map<IssueStatus,Long> counts(long projectId, UUID revision, Supplier<Map<IssueStatus,Long>> load) {

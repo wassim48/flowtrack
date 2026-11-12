@@ -10,7 +10,11 @@ public record EditIssueRequest(
         @Size(max = 255) String title,
         String description,
         IssuePriority priority,
-        Assignment assignment
+        Assignment assignment,
+        @jakarta.validation.Valid Planning planning,
+        @Size(max=10) java.util.List<@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max=40) String> labels
 ) {
+    public record Planning(java.time.LocalDate dueDate,
+            @jakarta.validation.constraints.Min(0) @jakarta.validation.constraints.Max(1000) Integer storyPoints) {}
     public record Assignment(Long userId) {}
 }

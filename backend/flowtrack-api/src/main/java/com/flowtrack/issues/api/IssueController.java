@@ -59,6 +59,9 @@ public class IssueController {
                 request.issueType(),
                 request.priority(),
                 request.assigneeId(),
+                request.dueDate(),
+                request.storyPoints(),
+                request.labels(),
                 jwt
         );
 

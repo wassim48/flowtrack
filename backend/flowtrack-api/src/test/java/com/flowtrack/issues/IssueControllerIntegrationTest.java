@@ -310,6 +310,103 @@ class IssueControllerIntegrationTest {
     }
 
     @Test
+    void planningFieldsPersistCanBeClearedAndRejectStaleEdits() throws Exception {
+        String owner = UUID.randomUUID().toString();
+        long project = createProject(owner,"ESTIMATE");
+        String url="/api/projects/"+project+"/issues";
+        mockMvc.perform(post(url).with(user(owner)).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"title":"Estimate","issueType":"TASK","dueDate":"2026-11-26","storyPoints":8}
+                        """)).andExpect(status().isCreated()).andExpect(jsonPath("$.storyPoints").value(8));
+        mockMvc.perform(patch(url+"/1").with(user(owner)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"expectedVersion\":0,\"title\":\"Renamed\"}")).andExpect(status().isOk());
+        mockMvc.perform(get(url+"/1").with(user(owner))).andExpect(jsonPath("$.dueDate").value("2026-11-26"))
+                .andExpect(jsonPath("$.storyPoints").value(8));
+        mockMvc.perform(patch(url+"/1").with(user(owner)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"expectedVersion\":0,\"planning\":{\"dueDate\":null,\"storyPoints\":null}}"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(patch(url+"/1").with(user(owner)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"expectedVersion\":1,\"planning\":{\"dueDate\":null,\"storyPoints\":null}}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get(url+"/1").with(user(owner))).andExpect(jsonPath("$.dueDate").isEmpty())
+                .andExpect(jsonPath("$.storyPoints").isEmpty());
+        mockMvc.perform(get("/api/projects/"+project+"/board").with(user(owner)))
+                .andExpect(jsonPath("$.TODO[0].storyPoints").isEmpty());
+    }
+
+    @Test
+    void invalidEstimatesNeverCreateOrModifyTickets() throws Exception {
+        String owner = UUID.randomUUID().toString();
+        long project = createProject(owner,"BADPOINTS");
+        String url="/api/projects/"+project+"/issues";
+        for(String value:java.util.List.of("-1","1001","2.5")) {
+            mockMvc.perform(post(url).with(user(owner)).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"title\":\"Invalid\",\"issueType\":\"TASK\",\"storyPoints\":"+value+"}"))
+                    .andExpect(status().isBadRequest());
+        }
+        createIssue(owner,project,"Keep");
+        mockMvc.perform(patch(url+"/1").with(user(owner)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"expectedVersion\":0,\"planning\":{\"storyPoints\":-1}}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get(url+"/1").with(user(owner))).andExpect(jsonPath("$.version").value(0));
+    }
+
+    @Test
+    void labelsAreNormalizedVersionedAndScopedToProject() throws Exception {
+        String owner=UUID.randomUUID().toString();
+        long first=createProject(owner,"LABELONE"),second=createProject(owner,"LABELTWO");
+        String url="/api/projects/"+first+"/issues";
+        String body="{\"title\":\"Labels\",\"issueType\":\"TASK\",\"labels\":[\"Backend\",\" backend \",\"sécurité\"]}";
+        mockMvc.perform(post(url).with(user(owner)).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.labels",contains("backend","sécurité")));
+        mockMvc.perform(post("/api/projects/"+second+"/issues").with(user(owner)).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
+        org.junit.jupiter.api.Assertions.assertEquals(2,db.queryForObject("SELECT count(*) FROM labels WHERE name='backend' AND project_id IN (?,?)",Integer.class,first,second));
+        mockMvc.perform(get("/api/projects/"+first+"/board").with(user(owner))).andExpect(jsonPath("$.TODO[0].labels",contains("backend","sécurité")));
+        mockMvc.perform(patch(url+"/1").with(user(owner)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"expectedVersion\":0,\"labels\":[\"frontend\"]}")).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        mockMvc.perform(patch(url+"/1").with(user(owner)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"expectedVersion\":0,\"labels\":[]}")).andExpect(status().isConflict());
+        mockMvc.perform(patch(url+"/1").with(user(owner)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"expectedVersion\":1,\"title\":\"Keep\"}")).andExpect(status().isOk()).andExpect(jsonPath("$.labels",contains("frontend")));
+        mockMvc.perform(patch(url+"/1").with(user(owner)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"expectedVersion\":2,\"labels\":[]}")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/projects/"+first+"/board").with(user(owner))).andExpect(jsonPath("$.TODO[0].labels",hasSize(0)));
+        long label=db.queryForObject("SELECT id FROM labels WHERE project_id=? AND name='backend'",Long.class,second);
+        long issue=db.queryForObject("SELECT id FROM issues WHERE project_id=? AND issue_number=1",Long.class,first);
+        org.junit.jupiter.api.Assertions.assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                ()->db.update("INSERT INTO issue_labels(issue_id,label_id) VALUES(?,?)",issue,label));
+    }
+
+    @Test
+    void invalidLabelsDoNotModifyTicket() throws Exception {
+        String owner=UUID.randomUUID().toString();long project=createProject(owner,"BADLABEL");
+        createIssue(owner,project,"Keep");
+        String url="/api/projects/"+project+"/issues/1";
+        for(Object labels:java.util.List.of(java.util.List.of(" "),java.util.List.of("x".repeat(41)),java.util.Collections.nCopies(11,"backend"))) {
+            mockMvc.perform(patch(url).with(user(owner)).contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(java.util.Map.of("expectedVersion",0,"labels",labels))))
+                    .andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(get(url).with(user(owner))).andExpect(jsonPath("$.version").value(0));
+    }
+
+    @Test
+    void viewerCannotMoveTicketEvenWithDirectApiCall() throws Exception {
+        String owner=UUID.randomUUID().toString(),viewer=UUID.randomUUID().toString();
+        long project=createProject(owner,"READONLY");
+        createIssue(owner,project,"Protected");
+        mockMvc.perform(get("/api/me").with(user(viewer))).andExpect(status().isOk());
+        mockMvc.perform(post("/api/projects/"+project+"/members").with(user(owner)).contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(java.util.Map.of("email",viewer+"@test.local","role","VIEWER"))))
+                .andExpect(status().isCreated());
+        mockMvc.perform(patch("/api/projects/"+project+"/issues/1/status").with(user(viewer)).contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(java.util.Map.of("expectedVersion",0,"newStatus","IN_PROGRESS"))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/projects/"+project+"/issues/1").with(user(viewer)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("TODO"));
+    }
+    @Test
     void shouldRejectInvalidIssueRequest() throws Exception {
         String subject = UUID.randomUUID().toString();
         Long projectId = createProject(subject, "ISSUEB");

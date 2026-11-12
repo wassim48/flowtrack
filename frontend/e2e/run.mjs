@@ -20,7 +20,7 @@ async function waitFor(check, service) {
 }
 
 try {
-  const users = ['alice','bob'].map(username=>({username, enabled:true, firstName:username,
+  const users = ['alice','bob','carol'].map(username=>({username, enabled:true, firstName:username,
     lastName:'Test', email:username+'@example.test', emailVerified:true,
     credentials:[{type:'password',value:secret,temporary:false}]}))
   const realmFile = join(temp,'flowtrack-realm.json')

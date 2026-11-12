@@ -53,6 +53,36 @@ public class Issue {
     @Column(name = "updated_at", nullable = false, insertable = false)
     private OffsetDateTime updatedAt;
 
+    @Column(name="due_date")
+    private java.time.LocalDate dueDate;
+    @Column(name="story_points")
+    private Integer storyPoints;
+
+    public java.time.LocalDate getDueDate() { return dueDate; }
+    public Integer getStoryPoints() { return storyPoints; }
+    public void plan(java.time.LocalDate date, Integer points) {
+        if (points != null && (points < 0 || points > 1000))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"Points must be between 0 and 1000");
+        dueDate = date;
+        storyPoints = points;
+    }
+
+    @ManyToMany
+    @JoinTable(name="issue_labels",
+            joinColumns=@JoinColumn(name="issue_id"),
+            inverseJoinColumns=@JoinColumn(name="label_id"))
+    @org.hibernate.annotations.BatchSize(size=50)
+    private java.util.Set<Label> labels = new java.util.HashSet<>();
+
+    public java.util.List<String> getLabels() {
+        return labels.stream().map(Label::getName).sorted().toList();
+    }
+
+    public void setLabels(java.util.Set<Label> values) {
+        labels.clear();
+        labels.addAll(values);
+    }
+
     @Version
     private long version;
 

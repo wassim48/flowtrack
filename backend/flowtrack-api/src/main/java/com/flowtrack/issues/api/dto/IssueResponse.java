@@ -21,7 +21,10 @@ public record IssueResponse(
         Long assigneeId,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt,
-        long version
+        long version,
+        java.time.LocalDate dueDate,
+        Integer storyPoints,
+        java.util.List<String> labels
 ) {
     public static IssueResponse from(Issue issue) {
         return new IssueResponse(
@@ -38,7 +41,10 @@ public record IssueResponse(
                 issue.getAssignee() == null ? null : issue.getAssignee().getId(),
                 issue.getCreatedAt(),
                 issue.getUpdatedAt(),
-                issue.getVersion()
+                issue.getVersion(),
+                issue.getDueDate(),
+                issue.getStoryPoints(),
+                issue.getLabels()
         );
     }
 }

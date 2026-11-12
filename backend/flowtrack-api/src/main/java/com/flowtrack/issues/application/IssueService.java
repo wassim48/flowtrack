@@ -36,6 +36,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class IssueService {
 
     private final com.flowtrack.events.IssueEvents events;
+    private final com.flowtrack.issues.persistence.LabelRepository labels;
     private final IssueCreationLimit creationLimit;
     private final BoardCache boardCache;
     private final IssueRepository issueRepository;
@@ -50,7 +51,8 @@ public class IssueService {
             UserService userService,
             BoardCache boardCache,
             IssueCreationLimit creationLimit,
-            com.flowtrack.events.IssueEvents events
+            com.flowtrack.events.IssueEvents events,
+            com.flowtrack.issues.persistence.LabelRepository labels
     ) {
         this.issueRepository = issueRepository;
         this.projectRepository = projectRepository;
@@ -59,6 +61,7 @@ public class IssueService {
         this.boardCache = boardCache;
         this.creationLimit = creationLimit;
         this.events = events;
+        this.labels = labels;
     }
 
     @Transactional
@@ -82,6 +85,18 @@ public class IssueService {
             Long assigneeId,
             Jwt jwt
     ) {
+        return createIssue(projectId,title,description,issueType,priority,assigneeId,null,null,jwt);
+    }
+
+    @Transactional
+    public Issue createIssue(Long projectId,String title,String description,IssueType issueType,IssuePriority priority,
+                             Long assigneeId,java.time.LocalDate dueDate,Integer storyPoints,Jwt jwt) {
+        return createIssue(projectId,title,description,issueType,priority,assigneeId,dueDate,storyPoints,null,jwt);
+    }
+
+    @Transactional
+    public Issue createIssue(Long projectId,String title,String description,IssueType issueType,IssuePriority priority,
+                             Long assigneeId,java.time.LocalDate dueDate,Integer storyPoints,java.util.List<String> names,Jwt jwt) {
         User reporter = userService.getOrCreateUser(jwt);
 
         var membership = memberRepository
@@ -116,6 +131,8 @@ public class IssueService {
 
         issue.assignTo(resolveAssignee(projectId, assigneeId));
         issue.edit(null, null, priority);
+        issue.plan(dueDate,storyPoints);
+        if (names != null) issue.setLabels(resolveLabels(projectId,names));
         issueRepository.save(issue);
         events.record("ISSUE_CREATED", issue, jwt, Map.of("title", title, "status", issue.getStatus()));
         if (assigneeId != null) events.assigned(issue, jwt, null);
@@ -219,7 +236,7 @@ public class IssueService {
         if (request.title() != null && request.title().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Title cannot be blank");
         }
-        if (request.title() == null && request.description() == null && request.priority() == null && request.assignment() == null) {
+        if (request.title() == null && request.description() == null && request.priority() == null && request.assignment() == null && request.planning() == null && request.labels() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Provide a field to update");
         }
         Long previousAssignee = issue.getAssignee() == null ? null : issue.getAssignee().getId();
@@ -229,9 +246,26 @@ public class IssueService {
         boolean fieldsChanged = (request.title() != null && !request.title().equals(issue.getTitle()))
                 || (request.description() != null && !request.description().equals(issue.getDescription()))
                 || (request.priority() != null && request.priority() != issue.getPriority());
+        if (request.planning() != null) {
+            fieldsChanged |= !java.util.Objects.equals(issue.getDueDate(),request.planning().dueDate())
+                    || !java.util.Objects.equals(issue.getStoryPoints(),request.planning().storyPoints());
+            issue.plan(request.planning().dueDate(),request.planning().storyPoints());
+        }
+        if (request.labels() != null) {
+            var next = resolveLabels(projectId,request.labels());
+            var nextNames = next.stream().map(com.flowtrack.issues.domain.Label::getName).sorted().toList();
+            fieldsChanged |= !issue.getLabels().equals(nextNames);
+            if (!issue.getLabels().equals(nextNames)) issue.setLabels(next);
+        }
         issue.edit(request.title(), request.description(), request.priority());
         issueRepository.flush();
-        if (fieldsChanged) events.record("ISSUE_UPDATED", issue, jwt, Map.of("title", issue.getTitle(), "priority", issue.getPriority()));
+        if (fieldsChanged) {
+            var details=new java.util.LinkedHashMap<String,Object>();
+            details.put("title",issue.getTitle());details.put("priority",issue.getPriority());
+            details.put("labels",issue.getLabels());
+            details.put("dueDate",issue.getDueDate());details.put("storyPoints",issue.getStoryPoints());
+            events.record("ISSUE_UPDATED",issue,jwt,details);
+        }
         if (request.assignment() != null && !java.util.Objects.equals(previousAssignee, request.assignment().userId()))
             events.assigned(issue, jwt, previousAssignee);
         return IssueResponse.from(issue);
@@ -255,10 +289,24 @@ public class IssueService {
         memberRepository.findByProject_IdAndUser_Id(projectId, user.getId())
                 .filter(member -> member.getRole() == ProjectRole.PROJECT_ADMIN)
                 .orElseThrow(() -> new AccessDeniedException("Project administrator required"));
+        projectRepository.findByIdForUpdate(projectId).orElseThrow();
         Issue issue = findVersionedIssue(projectId, number, expectedVersion);
         events.record("ISSUE_DELETED", issue, jwt, Map.of());
         issueRepository.delete(issue);
         issueRepository.flush();
+    }
+
+    private java.util.Set<com.flowtrack.issues.domain.Label> resolveLabels(Long project,java.util.List<String> names) {
+        if(names.size()>10) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"At most ten labels");
+        var values = new java.util.HashSet<com.flowtrack.issues.domain.Label>();
+        for(String raw : names) {
+            String name=raw==null?"":raw.strip().toLowerCase(java.util.Locale.ROOT);
+            if(name.isEmpty() || name.length()>40)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid label");
+            values.add(labels.findByProjectIdAndName(project,name)
+                    .orElseGet(()->labels.save(new com.flowtrack.issues.domain.Label(project,name))));
+        }
+        return values;
     }
 
     private User resolveAssignee(Long projectId, Long userId) {
@@ -276,6 +324,7 @@ public class IssueService {
         if (membership.getRole() == ProjectRole.VIEWER) {
             throw new AccessDeniedException("Viewers cannot edit issues");
         }
+        projectRepository.findByIdForUpdate(projectId).orElseThrow();
         return findVersionedIssue(projectId, number, expectedVersion);
     }
 
