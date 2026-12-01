@@ -1,0 +1,25 @@
+groups:
+  - name: flowtrack
+    rules:
+      - alert: FlowTrackScrapeUnavailable
+        expr: up{job="flowtrack"} == 0 or absent(up{job="flowtrack"})
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Prometheus cannot collect FlowTrack metrics"
+          description: "Check the API health and the scrape error on the Prometheus Targets page."
+
+      - alert: FlowTrackOutboxDeliveryDelayed
+        expr: |
+          (flowtrack_outbox_pending{job="flowtrack"} > 0)
+          and on (job, instance)
+          (increase(flowtrack_outbox_publish_deferred_total{job="flowtrack"}[5m]) > 0)
+          and on (job, instance)
+          (up{job="flowtrack"} == 1)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "FlowTrack outbox has pending events and repeated delivery trouble"
+          description: "Check Kafka health and the API logs for deferred deliveries."

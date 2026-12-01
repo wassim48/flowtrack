@@ -1,0 +1,100 @@
+rule_files:
+  - flowtrack-alerts.yml
+
+evaluation_interval: 15s
+
+tests:
+  - name: scrape failure must persist and clears after recovery
+    interval: 15s
+    input_series:
+      - series: 'up{job="flowtrack",instance="flowtrack:8080"}'
+        values: '0+0x8 1'
+    alert_rule_test:
+      - eval_time: 1m45s
+        alertname: FlowTrackScrapeUnavailable
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: FlowTrackScrapeUnavailable
+        exp_alerts:
+          - exp_labels:
+              job: flowtrack
+              instance: flowtrack:8080
+              severity: critical
+            exp_annotations: &scrape_annotations
+              summary: "Prometheus cannot collect FlowTrack metrics"
+              description: "Check the API health and the scrape error on the Prometheus Targets page."
+      - eval_time: 2m15s
+        alertname: FlowTrackScrapeUnavailable
+        exp_alerts: []
+
+  - name: missing FlowTrack target also triggers
+    interval: 15s
+    input_series:
+      - series: 'up{job="unrelated",instance="other:8080"}'
+        values: '1+0x8'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: FlowTrackScrapeUnavailable
+        exp_alerts:
+          - exp_labels:
+              job: flowtrack
+              severity: critical
+            exp_annotations: *scrape_annotations
+
+  - name: recurring Kafka errors with a pending queue trigger then clear when drained
+    interval: 15s
+    input_series:
+      - series: 'up{job="flowtrack",instance="flowtrack:8080"}'
+        values: '1+0x24'
+      - series: 'flowtrack_outbox_pending{job="flowtrack",instance="flowtrack:8080"}'
+        values: '3+0x23 0'
+      - series: 'flowtrack_outbox_publish_deferred_total{job="flowtrack",instance="flowtrack:8080"}'
+        values: '0+1x24'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: FlowTrackOutboxDeliveryDelayed
+        exp_alerts: []
+      - eval_time: 5m15s
+        alertname: FlowTrackOutboxDeliveryDelayed
+        exp_alerts:
+          - exp_labels:
+              job: flowtrack
+              instance: flowtrack:8080
+              severity: warning
+            exp_annotations:
+              summary: "FlowTrack outbox has pending events and repeated delivery trouble"
+              description: "Check Kafka health and the API logs for deferred deliveries."
+      - eval_time: 6m
+        alertname: FlowTrackOutboxDeliveryDelayed
+        exp_alerts: []
+
+  - name: normal pending events without delivery failures stay quiet
+    interval: 15s
+    input_series:
+      - series: 'up{job="flowtrack",instance="flowtrack:8080"}'
+        values: '1+0x24'
+      - series: 'flowtrack_outbox_pending{job="flowtrack",instance="flowtrack:8080"}'
+        values: '3+0x24'
+      - series: 'flowtrack_outbox_publish_deferred_total{job="flowtrack",instance="flowtrack:8080"}'
+        values: '5+0x24'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: FlowTrackOutboxDeliveryDelayed
+        exp_alerts: []
+
+  - name: one deferred delivery does not trigger a sustained alert
+    interval: 15s
+    input_series:
+      - series: 'up{job="flowtrack",instance="flowtrack:8080"}'
+        values: '1+0x24'
+      - series: 'flowtrack_outbox_pending{job="flowtrack",instance="flowtrack:8080"}'
+        values: '3+0x24'
+      - series: 'flowtrack_outbox_publish_deferred_total{job="flowtrack",instance="flowtrack:8080"}'
+        values: '0 1+0x23'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: FlowTrackOutboxDeliveryDelayed
+        exp_alerts: []
+      - eval_time: 5m15s
+        alertname: FlowTrackOutboxDeliveryDelayed
+        exp_alerts: []

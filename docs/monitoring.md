@@ -25,4 +25,23 @@ Open a project board and refresh it twice within a minute to generate cache miss
 
 Both UI ports bind to loopback. This setup uses HTTP for collection on the development machine and a local password file ignored by Git. A shared deployment needs its own network policy, protected dashboards, HTTPS or a private authenticated scrape network, and managed secrets.
 
+## Alerts and first checks
+
+Open [Prometheus Alerts](http://localhost:9090/alerts) directly or from the Grafana dashboard. Prometheus shows an alert as pending while the condition is within its waiting period and as firing once that period has elapsed.
+
+| Alert | When it fires | What to check |
+| --- | --- | --- |
+| `FlowTrackScrapeUnavailable` | The scrape fails or the FlowTrack target is missing for 2 minutes. | Check [API health](http://localhost:8080/actuator/health) and the last scrape error in [Prometheus Targets](http://localhost:9090/targets). Verify the API profile and scrape credentials if the error is HTTP 401. |
+| `FlowTrackOutboxDeliveryDelayed` | The API remains reachable, the outbox stays nonempty, and deferred sends appear in each trailing 5-minute window for 5 minutes. | Check Kafka health in `docker compose ps` and look for `Kafka delivery deferred` in the API logs. After recovery, confirm the outbox drains and the alert clears. |
+
+These rules display local alerts in Prometheus. Sending notifications requires an Alertmanager configuration and a receiver.
+
+The Monitoring CI workflow runs `promtool` against the scrape configuration and simulated rule inputs. The tests cover a missing target, a scrape failure and recovery, repeated delivery failures, and a healthy queue with pending work. From `infrastructure`, you can repeat the rule tests locally with the image defined by Compose:
+
+```powershell
+$image = docker compose -f docker-compose.yml -f compose.monitoring.yml config --images prometheus
+$rulesDir = Join-Path $PWD 'monitoring/rules'
+docker run --rm --entrypoint promtool --mount "type=bind,src=$rulesDir,dst=/rules,readonly" $image test rules /rules/flowtrack-alerts.test.yml
+```
+
 References include [Spring Boot Actuator endpoints](https://docs.spring.io/spring-boot/3.5/reference/actuator/endpoints.html), [Prometheus scrape configuration](https://prometheus.io/docs/prometheus/latest/configuration/configuration/), [Grafana provisioning](https://grafana.com/docs/grafana/latest/administration/provisioning/).

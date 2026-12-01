@@ -1,0 +1,35 @@
+name: Monitoring CI
+
+on:
+  pull_request:
+    paths:
+      - 'infrastructure/monitoring/**'
+      - 'infrastructure/compose.monitoring.yml'
+      - '.github/workflows/monitoring.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'infrastructure/monitoring/**'
+      - 'infrastructure/compose.monitoring.yml'
+      - '.github/workflows/monitoring.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prometheus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate scrape config and test alert rules
+        working-directory: infrastructure
+        run: |
+          image="$(docker compose -f docker-compose.yml -f compose.monitoring.yml config --images prometheus)"
+          docker run --rm --entrypoint promtool \
+            --mount "type=bind,src=$PWD/monitoring,dst=/monitoring,readonly" \
+            "$image" check config --syntax-only /monitoring/prometheus.yml
+          docker run --rm --entrypoint promtool \
+            --mount "type=bind,src=$PWD/monitoring,dst=/monitoring,readonly" \
+            "$image" test rules /monitoring/rules/flowtrack-alerts.test.yml

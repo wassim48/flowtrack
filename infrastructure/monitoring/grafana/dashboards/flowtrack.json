@@ -2,7 +2,7 @@
   "uid": "flowtrack-overview",
   "title": "FlowTrack · API et événements",
   "schemaVersion": 39,
-  "version": 2,
+  "version": 3,
   "editable": false,
   "refresh": "15s",
   "time": {
@@ -265,6 +265,15 @@
           "range": true
         }
       ]
+    }
+  ],
+  "links": [
+    {
+      "type": "link",
+      "title": "Alertes Prometheus",
+      "url": "http://localhost:9090/alerts",
+      "targetBlank": true,
+      "icon": "external link"
     }
   ]
 }

@@ -11,6 +11,7 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/rules/flowtrack-alerts.yml:/etc/prometheus/rules/flowtrack-alerts.yml:ro
       - ./monitoring/.scrape-password:/run/secrets/flowtrack_scrape_password:ro
       - prometheus-data:/prometheus
 
