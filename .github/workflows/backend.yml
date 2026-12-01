@@ -35,6 +35,8 @@ jobs:
           java-version: '21'
           cache: maven
           cache-dependency-path: backend/flowtrack-api/pom.xml
+      - name: Check Docker availability
+        run: docker version
       - name: Build and run tests
         working-directory: backend/flowtrack-api
         env:

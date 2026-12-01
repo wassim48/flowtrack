@@ -20,6 +20,8 @@ Docker and Java 21 must be available. From `backend/flowtrack-api`:
 
 On Linux/macOS, use `bash mvnw clean verify`. Coverage is generated during `verify`, not just `test`. Open `target/site/jacoco/index.html`; machine-readable counters are in `target/site/jacoco/jacoco.xml`. There is no coverage threshold yet: the report is a baseline for identifying untested behavior, not a guarantee of correctness.
 
+If Docker is running but Testcontainers reports that its client API is too old, inspect the first Docker provider error in the test log. The project pins the Testcontainers BOM to 1.21.4 for compatibility with current Docker engines; all Testcontainers modules must resolve to the same version.
+
 ## Frontend
 
 From `frontend` with Node 22:
