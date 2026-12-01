@@ -1,0 +1,17 @@
+global:
+  smtp_smarthost: mailpit:1025
+  smtp_from: flowtrack-alerts@example.test
+  smtp_require_tls: false
+
+route:
+  receiver: local-mailbox
+  group_by: [alertname, job]
+  group_wait: 10s
+  group_interval: 30s
+  repeat_interval: 4h
+
+receivers:
+  - name: local-mailbox
+    email_configs:
+      - to: flowtrack-ops@example.test
+        send_resolved: true

@@ -33,3 +33,10 @@ jobs:
           docker run --rm --entrypoint promtool \
             --mount "type=bind,src=$PWD/monitoring,dst=/monitoring,readonly" \
             "$image" test rules /monitoring/rules/flowtrack-alerts.test.yml
+      - name: Validate Alertmanager routing
+        working-directory: infrastructure
+        run: |
+          image="$(docker compose -f docker-compose.yml -f compose.monitoring.yml config --images alertmanager)"
+          docker run --rm --entrypoint amtool \
+            --mount "type=bind,src=$PWD/monitoring,dst=/monitoring,readonly" \
+            "$image" check-config /monitoring/alertmanager.yml
