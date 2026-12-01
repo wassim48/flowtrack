@@ -8,7 +8,10 @@ import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -23,8 +26,19 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import java.time.Duration;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = {
+        "flowtrack.monitoring.password=test-scrape-password",
+        "management.prometheus.metrics.export.enabled=true"
+})
+@ActiveProfiles("monitoring")
+@AutoConfigureMockMvc
 @Testcontainers
 class OutboxIntegrationTest {
     @Container static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
@@ -46,6 +60,25 @@ class OutboxIntegrationTest {
     @Autowired TransactionTemplate tx;
     @Autowired OutboxPublisher publisher;
     @Autowired ObjectMapper json;
+    @Autowired MockMvc mvc;
+
+    @Test
+    void onlyTheScraperCanReadMetrics() throws Exception {
+        mvc.perform(get("/actuator/prometheus")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/actuator/prometheus").with(jwt())).andExpect(status().isForbidden());
+        mvc.perform(get("/actuator/prometheus").with(httpBasic("prometheus", "wrong")))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/me").with(httpBasic("prometheus", "test-scrape-password")))
+                .andExpect(status().isUnauthorized());
+        expectMetric("flowtrack_sse_connections 0.0");
+    }
+
+    private void expectMetric(String sample) throws Exception {
+        mvc.perform(get("/actuator/prometheus").with(httpBasic("prometheus", "test-scrape-password")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(sample)));
+    }
+
     @Autowired com.flowtrack.activity.ActivityConsumer activityConsumer;
     @Autowired com.flowtrack.activity.ActivityController activity;
     @Autowired com.flowtrack.notifications.NotificationInbox inbox;
@@ -70,6 +103,8 @@ class OutboxIntegrationTest {
             issues.createIssue(projectId,"Deliver",null,IssueType.TASK,null,userId,alice);
             assertFalse(publisher.publishNext());
             assertEquals(2,db.queryForObject("select count(*) from outbox_events where published_at is null",Integer.class));
+            expectMetric("flowtrack_outbox_pending 2.0");
+            expectMetric("flowtrack_outbox_publish_deferred_total 1.0");
         } finally {
             docker.unpauseContainerCmd(broker.getContainerId()).exec();
         }
@@ -79,6 +114,7 @@ class OutboxIntegrationTest {
             if (!publisher.publishNext()) Thread.sleep(200);
         }
         assertEquals(2,db.queryForObject("select count(*) from outbox_events where published_at is not null",Integer.class));
+        expectMetric("flowtrack_outbox_pending 0.0");
         var props = Map.<String,Object>of("bootstrap.servers",broker.getBootstrapServers(),"group.id","verify-"+UUID.randomUUID(),
                 "auto.offset.reset","earliest","key.deserializer",StringDeserializer.class,"value.deserializer",StringDeserializer.class);
         try (var reader = new KafkaConsumer<String,String>(props)) {

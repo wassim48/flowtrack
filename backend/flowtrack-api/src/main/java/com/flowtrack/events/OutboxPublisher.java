@@ -1,5 +1,8 @@
 package com.flowtrack.events;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -16,9 +19,18 @@ public class OutboxPublisher {
     private final JdbcTemplate db;
     private final KafkaTemplate<String,String> kafka;
 
-    public OutboxPublisher(JdbcTemplate db, KafkaTemplate<String,String> kafka) {
+    private final Counter deferred;
+
+    public OutboxPublisher(JdbcTemplate db, KafkaTemplate<String,String> kafka, MeterRegistry metrics) {
         this.db = db;
         this.kafka = kafka;
+        this.deferred = Counter.builder("flowtrack.outbox.publish.deferred")
+                .description("Outbox delivery attempts deferred after a Kafka send failure")
+                .register(metrics);
+        Gauge.builder("flowtrack.outbox.pending", db, jdbc -> jdbc.queryForObject(
+                "SELECT count(*) FROM outbox_events WHERE published_at IS NULL", Long.class))
+                .description("Unpublished outbox events, including events waiting for a retry")
+                .register(metrics);
     }
 
     private record Pending(long seq, String id, String topic, String key, String json) {}
@@ -47,6 +59,7 @@ public class OutboxPublisher {
                     available_at=clock_timestamp()+make_interval(secs=>least(60,2^least(attempts,6))::int)
                     WHERE seq=?
                     """, event.seq());
+            deferred.increment();
             log.warn("Kafka delivery deferred eventId={} topic={} reason={}", event.id(), event.topic(), ex.toString());
             return false;
         }

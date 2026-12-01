@@ -2,6 +2,8 @@ package com.flowtrack.events;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.flowtrack.projects.persistence.ProjectRepository;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.http.MediaType;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.security.access.AccessDeniedException;
@@ -23,9 +25,12 @@ public class ProjectStreams {
     private final ProjectRepository projects;
     private final ObjectMapper json;
 
-    public ProjectStreams(ProjectRepository projects, ObjectMapper json) {
+    public ProjectStreams(ProjectRepository projects, ObjectMapper json, MeterRegistry metrics) {
         this.projects = projects;
         this.json = json;
+        Gauge.builder("flowtrack.sse.connections", clients, Set::size)
+                .description("Active project streams on this API instance")
+                .register(metrics);
     }
 
     @GetMapping(path="/api/events/projects/{project}", produces=MediaType.TEXT_EVENT_STREAM_VALUE)

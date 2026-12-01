@@ -1,0 +1,270 @@
+{
+  "uid": "flowtrack-overview",
+  "title": "FlowTrack · API et événements",
+  "schemaVersion": 39,
+  "version": 2,
+  "editable": false,
+  "refresh": "15s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Collecte API",
+      "description": "1 lorsque Prometheus récupère les métriques de l’API.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "flowtrack-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "INDISPONIBLE",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "ACTIVE",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowtrack-prometheus"
+          },
+          "expr": "up{job=\"flowtrack\"}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "colorMode": "value"
+      }
+    },
+    {
+      "id": 2,
+      "title": "Événements en attente",
+      "description": "Nombre de lignes non publiées en PostgreSQL, y compris celles en attente de nouvelle tentative.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "flowtrack-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowtrack-prometheus"
+          },
+          "expr": "flowtrack_outbox_pending{job=\"flowtrack\"}",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Connexions Kanban en direct",
+      "description": "Nombre de flux SSE ouverts sur l’API.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "flowtrack-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowtrack-prometheus"
+          },
+          "expr": "flowtrack_sse_connections{job=\"flowtrack\"}",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Requêtes API par statut",
+      "description": "Débit des routes métier, hors connexions SSE de longue durée.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "flowtrack-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowtrack-prometheus"
+          },
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{job=\"flowtrack\",uri=~\"/api/.*\",uri!~\"/api/events/.*\"}[5m]))",
+          "legendFormat": "HTTP {{status}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Latence API p95",
+      "description": "95e percentile des routes métier, hors flux SSE.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "flowtrack-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowtrack-prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"flowtrack\",uri=~\"/api/.*\",uri!~\"/api/events/.*\"}[5m])))",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Résultats du cache Redis",
+      "description": "Lectures du tableau et des compteurs, par résultat.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "flowtrack-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowtrack-prometheus"
+          },
+          "expr": "sum by (result) (rate(flowtrack_board_cache_total{job=\"flowtrack\"}[5m]))",
+          "legendFormat": "{{result}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Tentatives Kafka reportées",
+      "description": "Nombre de tentatives d’envoi reportées après erreur sur cinq minutes.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "flowtrack-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowtrack-prometheus"
+          },
+          "expr": "increase(flowtrack_outbox_publish_deferred_total{job=\"flowtrack\"}[5m])",
+          "range": true
+        }
+      ]
+    }
+  ]
+}

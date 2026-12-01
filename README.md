@@ -92,13 +92,14 @@ The browser runner creates isolated containers and temporary test identities. It
 - [Redis board cache](docs/kanban-redis.md)
 - [Event catalog](docs/event-catalog.md)
 - [Sprint lifecycle](docs/sprints.md)
+- [Local Prometheus and Grafana dashboard](docs/monitoring.md)
 - [Membership and access revocation](docs/membership.md)
 
 ## Remaining work
 
 - Compare implemented behavior with the complete product blueprint and close the remaining functional gaps.
 - Improve accessibility, responsive layouts and the overall interaction design.
-- Add operational dashboards, alerting, backup/restore verification and a deployment pipeline.
+- Add alerting, backup/restore verification and a deployment pipeline.
 - Measure performance under load and use the results to guide database and cache tuning.
 - Strengthen production configuration and expand tests for uncovered failure paths.
 
