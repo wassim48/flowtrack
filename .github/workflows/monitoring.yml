@@ -26,7 +26,7 @@ jobs:
       - name: Validate scrape config and test alert rules
         working-directory: infrastructure
         run: |
-          image="$(docker compose -f docker-compose.yml -f compose.monitoring.yml config --images prometheus)"
+          image="$(docker compose -f docker-compose.yml -f compose.monitoring.yml config --format json | python3 -c 'import json, sys; print(json.load(sys.stdin)["services"]["prometheus"]["image"])')"
           docker run --rm --entrypoint promtool \
             --mount "type=bind,src=$PWD/monitoring,dst=/monitoring,readonly" \
             "$image" check config --syntax-only /monitoring/prometheus.yml
@@ -36,7 +36,7 @@ jobs:
       - name: Validate Alertmanager routing
         working-directory: infrastructure
         run: |
-          image="$(docker compose -f docker-compose.yml -f compose.monitoring.yml config --images alertmanager)"
+          image="$(docker compose -f docker-compose.yml -f compose.monitoring.yml config --format json | python3 -c 'import json, sys; print(json.load(sys.stdin)["services"]["alertmanager"]["image"])')"
           docker run --rm --entrypoint amtool \
             --mount "type=bind,src=$PWD/monitoring,dst=/monitoring,readonly" \
             "$image" check-config /monitoring/alertmanager.yml

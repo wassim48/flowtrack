@@ -47,7 +47,8 @@ docker compose -f infrastructure/docker-compose.yml -f infrastructure/compose.mo
 The Monitoring CI workflow uses `promtool` for the scrape configuration and rule tests and `amtool` for the notification routing. The tests cover a missing target, a scrape failure and recovery, repeated delivery failures, and a healthy queue with pending work. From `infrastructure`, you can repeat the rule tests locally with the image defined by Compose:
 
 ```powershell
-$image = docker compose -f docker-compose.yml -f compose.monitoring.yml config --images prometheus
+$config = docker compose -f docker-compose.yml -f compose.monitoring.yml config --format json | ConvertFrom-Json
+$image = $config.services.prometheus.image
 $rulesDir = Join-Path $PWD 'monitoring/rules'
 docker run --rm --entrypoint promtool --mount "type=bind,src=$rulesDir,dst=/rules,readonly" $image test rules /rules/flowtrack-alerts.test.yml
 ```
