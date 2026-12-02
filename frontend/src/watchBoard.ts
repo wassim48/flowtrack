@@ -1,4 +1,4 @@
-import {auth} from './api'
+import {apiOrigin, auth} from './api'
 
 // A ready event also catches up changes missed while disconnected.
 export function watchBoard(project:number, refresh:()=>void) {
@@ -9,8 +9,7 @@ export function watchBoard(project:number, refresh:()=>void) {
     try {
       await auth.updateToken(30)
       if(ctl.signal.aborted || !auth.token) return
-      const origin=import.meta.env.VITE_API_URL || 'http://localhost:8080'
-      const res=await fetch(origin+'/api/events/projects/'+project,{
+      const res=await fetch(apiOrigin+'/api/events/projects/'+project,{
         headers:{Authorization:'Bearer '+auth.token,Accept:'text/event-stream'},signal:ctl.signal
       })
       if(res.status===403){refresh();return}

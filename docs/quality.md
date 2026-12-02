@@ -6,7 +6,7 @@ GitHub Actions runs the following checks on pull requests, pushes to `main`, and
 | --- | --- | --- |
 | Backend | Java 21, Maven clean verify, integration tests with Docker | Surefire XML and JaCoCo HTML/XML |
 | Frontend | Node 22, clean npm install, TypeScript/Vite build, Vitest | Job log |
-| Browser | Fresh PostgreSQL, Kafka and Keycloak; multi-user Chromium scenario | Playwright HTML, JUnit XML, failure traces/screenshots |
+| Browser | Packaged Docker stack with fresh volumes; multi-user Chromium scenario | Playwright HTML, JUnit XML, failure traces/screenshots |
 
 The browser job starts after frontend validation. The backend job runs independently. A newer run cancels the previous run for the same workflow and branch. Reports are retained for seven days. These workflows validate changes; they do not deploy the application.
 
@@ -56,4 +56,4 @@ The scenario checks project isolation, ticket planning fields and labels, assign
 
 Set `CI=true` to produce `playwright-report/index.html` and `test-results/results.xml`. Traces and screenshots are retained on failure. Reports can contain synthetic ticket content and browser diagnostics; they are ignored by Git and have limited artifact retention in CI.
 
-The CI environment uses Chromium on Linux. A local Edge run verifies the scenario locally; the first hosted run must still be inspected after publishing workflow changes.
+GitHub Actions runs the same scenario against the packaged stack with `npm run test:e2e:packaged` in Chromium on Linux. See the [demo guide](demo.md) to run that variant locally.

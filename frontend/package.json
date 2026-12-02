@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "test:e2e": "node e2e/run.mjs",
+    "test:e2e:packaged": "node e2e/run-compose.mjs",
     "dev:e2e": "vite --config e2e/vite.config.ts"
   },
   "dependencies": {

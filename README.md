@@ -33,7 +33,17 @@ The backend is a modular monolith organized by business capability. PostgreSQL s
 
 Database constraints and application checks enforce project isolation, issue numbering, membership rules and sprint invariants. Write paths coordinate through project locking, and ticket updates also check their version.
 
-## Run locally
+## Run the Docker demo
+
+From the repository root with Docker Compose 2.24.4 or newer:
+
+```sh
+docker compose -f infrastructure/docker-compose.yml -f infrastructure/compose.app.yml up --build --wait
+```
+
+Open [FlowTrack on localhost:8088](http://localhost:8088) and sign in as `alice` with password `flowtrack-demo`. The demo includes Bob and Carol. See the [demo guide](docs/demo.md) for the collaboration walkthrough and the packaged browser test.
+
+## Run locally for development
 
 Prerequisites: Java 21, Node 22 and Docker with Docker Compose. Use separate terminals for infrastructure, API and frontend.
 

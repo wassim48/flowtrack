@@ -1,0 +1,74 @@
+name: flowtrack-demo
+
+services:
+  kafka:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  postgres:
+    container_name: !reset null
+    ports: !reset []
+  keycloak:
+    container_name: !reset null
+    ports: !reset []
+    environment:
+      KC_HTTP_RELATIVE_PATH: /auth
+      KC_HOSTNAME: http://localhost:${FLOWTRACK_PORT:-8088}/auth
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      FLOWTRACK_DEMO_ORIGIN: http://localhost:${FLOWTRACK_PORT:-8088}
+    volumes: !override
+      - ./demo/flowtrack-realm.json:/opt/keycloak/data/import/flowtrack-realm.json:ro
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000;
+          printf 'GET /auth/health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3;
+          read -r status <&3; [[ $$status == *' 200 '* ]]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+      start_period: 20s
+
+  api:
+    build: ../backend/flowtrack-api
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/flowtrack
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-flowtrack}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      FLOWTRACK_FRONTENDORIGIN: http://localhost:${FLOWTRACK_PORT:-8088}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:${FLOWTRACK_PORT:-8088}/auth/realms/flowtrack
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/auth/realms/flowtrack/protocol/openid-connect/certs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+      start_period: 20s
+
+  web:
+    build: ../frontend
+    ports:
+      - "127.0.0.1:${FLOWTRACK_PORT:-8088}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
