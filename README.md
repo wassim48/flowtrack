@@ -11,7 +11,7 @@ A Jira-inspired project and issue tracker built with Java 21, Spring Boot, React
 - Kanban tickets with description, type, priority, assignee, labels, due date and story points.
 - Status transitions, drag and drop, filters and optimistic locking to reject stale updates.
 - Sprint planning, a single active sprint per project, explicit handling of unfinished tickets and preserved closing results.
-- Comments, ticket activity history and a persistent inbox for assignments, mentions and ticket milestones.
+- Comments, ticket activity history and an automatically refreshed inbox for assignments, mentions and ticket milestones.
 - Authenticated project SSE streams that refresh open boards, including membership changes and access revocation.
 - Administrator membership management with protection against removing the last administrator.
 
@@ -113,7 +113,7 @@ The browser scenario runs the packaged stack in an isolated Docker Compose proje
 
 ## Remaining work
 
-- Update the inbox live and add assignment emails.
+- Add assignment emails.
 - Improve accessibility, responsive layouts and the overall interaction design.
 - Verify PostgreSQL backup and restore, and add a deployment pipeline.
 - Measure performance under load and use the results to guide database and cache tuning.

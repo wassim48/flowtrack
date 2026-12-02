@@ -10,15 +10,6 @@ async function login(page:Page, username:string) {
   await expect(page.getByRole('button',{name:'Créer le projet'})).toBeVisible()
 }
 
-async function expectInboxMessage(page: Page, message: string) {
-  await page.getByRole('button', {name: /^Notifications/}).click()
-  await expect(async () => {
-    await page.getByRole('button', {name: 'Actualiser les notifications'}).click()
-    await expect(page.getByText(message, {exact: false})).toBeVisible({timeout: 1500})
-  }).toPass({timeout: 20000})
-  await page.getByRole('button', {name: /^Notifications/}).click()
-}
-
 test('Alice assigne un ticket à Bob, qui le déplace en cours',async ({browser,page:alice,baseURL})=>{
   const session=await browser.newContext({baseURL})
   try {
@@ -99,12 +90,20 @@ test('Alice assigne un ticket à Bob, qui le déplace en cours',async ({browser,
     await bobFilters.getByLabel('Responsable').selectOption('me')
     await expect(bob.locator('.board article')).toHaveCount(1)
     await expect(bob.locator('.board article')).toContainText('TEST-1')
+    const aliceInbox = alice.getByRole('button', {name: /^Notifications/})
+    await aliceInbox.click()
+    await expect(alice.getByText('Aucune notification.', {exact: true})).toBeVisible()
     await bob.locator('[data-status="IN_PROGRESS"] article').dragTo(bob.locator('[data-status="REVIEW"]'))
+    await expect(alice.getByText('bob a déplacé ce ticket dans « En revue ».', {exact: true}))
+      .toBeVisible({timeout: 25000})
+    await expect(aliceInbox).toHaveText('Notifications (1)')
+    await alice.getByRole('button', {name: 'Marquer comme lue'}).click()
+    await expect(aliceInbox).toHaveText('Notifications')
+    await aliceInbox.click()
     await expect(bob.locator('[data-status="REVIEW"] article')).toContainText('TEST-1')
     await expect(alice.locator('.board article')).toHaveCount(0)
     await aliceFilters.getByRole('button',{name:'Effacer les filtres'}).click()
     await expect(alice.locator('[data-status="REVIEW"] article')).toContainText('TEST-1')
-    await expectInboxMessage(alice, 'bob a déplacé ce ticket dans « En revue ».')
     await aliceFilters.getByLabel('Rechercher un ticket').fill('test-2')
     await aliceFilters.getByLabel('Priorité').selectOption('CRITICAL')
     await aliceFilters.getByLabel('Statut').selectOption('TODO')
@@ -152,9 +151,15 @@ test('Alice assigne un ticket à Bob, qui le déplace en cours',async ({browser,
     await alice.getByRole('button',{name:'Tableau',exact:true}).click()
     await expect(alice.locator('.board article')).toHaveCount(2)
 
+    const bobInbox = bob.getByRole('button', {name: /^Notifications/})
+    await expect(bobInbox).toHaveText('Notifications (2)', {timeout: 25000})
+    await expect(bobInbox).toHaveAttribute('aria-expanded', 'false')
     await alice.getByRole('button', {name: /Passer en « Terminé »/}).click()
     await expect(alice.locator('[data-status="DONE"] article')).toContainText('TEST-1')
-    await expectInboxMessage(bob, 'alice a terminé ce ticket.')
+    await expect(bobInbox).toHaveText('Notifications (3)', {timeout: 25000})
+    await bobInbox.click()
+    await expect(bob.getByText('alice a terminé ce ticket.', {exact: true})).toBeVisible()
+    await bobInbox.click()
 
     const viewerSession=await browser.newContext({baseURL})
     try {
