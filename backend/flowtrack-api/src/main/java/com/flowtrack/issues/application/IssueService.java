@@ -280,7 +280,7 @@ public class IssueService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid status transition");
         }
         issueRepository.flush();
-        events.record("ISSUE_STATUS_CHANGED", issue, jwt, Map.of("oldStatus", previousStatus, "newStatus", issue.getStatus()));
+        events.statusChanged(issue, previousStatus, jwt);
         return IssueResponse.from(issue);
     }
 

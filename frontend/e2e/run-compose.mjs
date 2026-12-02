@@ -14,7 +14,7 @@ function compose(...args) {
 }
 
 try {
-  if (compose('up', '--build', '--wait', '--wait-timeout', '180') !== 0) {
+  if (compose('up', '--build', '--wait', '--wait-timeout', '240') !== 0) {
     throw new Error('The packaged stack did not start')
   }
   const test = spawnSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--config', 'e2e/playwright.config.ts'], {

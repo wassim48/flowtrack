@@ -10,6 +10,15 @@ async function login(page:Page, username:string) {
   await expect(page.getByRole('button',{name:'Créer le projet'})).toBeVisible()
 }
 
+async function expectInboxMessage(page: Page, message: string) {
+  await page.getByRole('button', {name: /^Notifications/}).click()
+  await expect(async () => {
+    await page.getByRole('button', {name: 'Actualiser les notifications'}).click()
+    await expect(page.getByText(message, {exact: false})).toBeVisible({timeout: 1500})
+  }).toPass({timeout: 20000})
+  await page.getByRole('button', {name: /^Notifications/}).click()
+}
+
 test('Alice assigne un ticket à Bob, qui le déplace en cours',async ({browser,page:alice,baseURL})=>{
   const session=await browser.newContext({baseURL})
   try {
@@ -95,6 +104,7 @@ test('Alice assigne un ticket à Bob, qui le déplace en cours',async ({browser,
     await expect(alice.locator('.board article')).toHaveCount(0)
     await aliceFilters.getByRole('button',{name:'Effacer les filtres'}).click()
     await expect(alice.locator('[data-status="REVIEW"] article')).toContainText('TEST-1')
+    await expectInboxMessage(alice, 'bob a déplacé ce ticket dans « En revue ».')
     await aliceFilters.getByLabel('Rechercher un ticket').fill('test-2')
     await aliceFilters.getByLabel('Priorité').selectOption('CRITICAL')
     await aliceFilters.getByLabel('Statut').selectOption('TODO')
@@ -141,6 +151,10 @@ test('Alice assigne un ticket à Bob, qui le déplace en cours',async ({browser,
     await expect(panel.getByText('0 / 8 points terminés',{exact:false})).toBeVisible()
     await alice.getByRole('button',{name:'Tableau',exact:true}).click()
     await expect(alice.locator('.board article')).toHaveCount(2)
+
+    await alice.getByRole('button', {name: /Passer en « Terminé »/}).click()
+    await expect(alice.locator('[data-status="DONE"] article')).toContainText('TEST-1')
+    await expectInboxMessage(bob, 'alice a terminé ce ticket.')
 
     const viewerSession=await browser.newContext({baseURL})
     try {

@@ -31,7 +31,7 @@ services:
       interval: 5s
       timeout: 4s
       retries: 20
-      start_period: 20s
+      start_period: 60s
 
   api:
     build: ../backend/flowtrack-api

@@ -2,11 +2,13 @@ package com.flowtrack.events;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.flowtrack.issues.domain.Issue;
+import com.flowtrack.issues.domain.IssueStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -48,6 +50,16 @@ public class IssueEvents {
                 FROM users WHERE keycloak_id=?
                 """, id, project, topic, id, type, aggregate, aggregateId, project, data.toString(), UUID.fromString(actor.getSubject()));
         if (rows != 1) throw new IllegalStateException("Event actor is missing");
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void statusChanged(Issue issue, IssueStatus previous, Jwt actor) {
+        var details = new LinkedHashMap<String, Object>();
+        details.put("oldStatus", previous);
+        details.put("newStatus", issue.getStatus());
+        details.put("reporterId", issue.getReporter().getId());
+        details.put("assigneeId", issue.getAssignee() == null ? null : issue.getAssignee().getId());
+        record("ISSUE_STATUS_CHANGED", issue, actor, details);
     }
 
     public void assigned(Issue issue, Jwt actor, Long previous) {

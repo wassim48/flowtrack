@@ -3,6 +3,13 @@ import {api} from './api'
 
 type Item={id:number;issueKey:string;actor:string;kind:string;occurredAt:string;read:boolean}
 type Page={items:Item[];unread:number;nextCursor:number|null}
+
+const messages:Record<string,string>={
+  ISSUE_ASSIGNED:'vous a assigné ce ticket.',
+  COMMENT_MENTIONED:'vous a mentionné dans un commentaire.',
+  ISSUE_IN_REVIEW:'a déplacé ce ticket dans « En revue ».',
+  ISSUE_COMPLETED:'a terminé ce ticket.',
+}
 export function Inbox(){
   const [open,setOpen]=useState(false)
   const [page,setPage]=useState<Page|null>(null)
@@ -39,7 +46,7 @@ export function Inbox(){
       {busy && <p role="status">Chargement…</p>}
       {!busy && !error && page?.items.length===0 && <p>Aucune notification.</p>}
       {page?.items.map(item=><article key={item.id}>
-        <strong>{item.issueKey}</strong><p>{item.actor} {item.kind==='ISSUE_ASSIGNED'?'vous a assigné ce ticket.':'vous a mentionné dans un commentaire.'}</p>
+        <strong>{item.issueKey}</strong><p>{item.actor} {messages[item.kind] ?? 'a mis à jour ce ticket.'}</p>
         <small>{new Date(item.occurredAt).toLocaleString('fr-FR')}</small>
         {item.read ? <p>Lue</p> : <button disabled={busy} onClick={()=>read(item)}>Marquer comme lue</button>}
       </article>)}

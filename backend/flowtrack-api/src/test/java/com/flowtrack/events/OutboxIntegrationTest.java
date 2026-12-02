@@ -1,7 +1,12 @@
 package com.flowtrack.events;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.flowtrack.issues.api.dto.MoveIssueRequest;
 import com.flowtrack.issues.application.IssueService;
+import com.flowtrack.issues.domain.IssueStatus;
+import com.flowtrack.projects.application.MembershipService;
+import com.flowtrack.projects.domain.ProjectRole;
+import com.flowtrack.users.UserService;
 import com.flowtrack.issues.domain.IssueType;
 import com.flowtrack.projects.application.ProjectService;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -56,6 +61,8 @@ class OutboxIntegrationTest {
 
     @Autowired ProjectService projects;
     @Autowired IssueService issues;
+    @Autowired MembershipService members;
+    @Autowired UserService users;
     @Autowired JdbcTemplate db;
     @Autowired TransactionTemplate tx;
     @Autowired OutboxPublisher publisher;
@@ -71,6 +78,55 @@ class OutboxIntegrationTest {
         mvc.perform(get("/api/me").with(httpBasic("prometheus", "test-scrape-password")))
                 .andExpect(status().isUnauthorized());
         expectMetric("flowtrack_sse_connections 0.0");
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void projectsMilestonesOncePerRecipientWithoutNotifyingTheActor() throws Exception {
+        var alice = testUser("status-alice");
+        var bob = testUser("status-bob");
+        var carol = testUser("status-carol");
+        long projectId = projects.createProject("MILE", "Milestones", null, alice).getId();
+        long bobId = users.getOrCreateUser(bob).getId();
+        users.getOrCreateUser(carol);
+        members.add(projectId, bob.getClaimAsString("email"), ProjectRole.MEMBER, alice);
+        members.add(projectId, carol.getClaimAsString("email"), ProjectRole.MEMBER, alice);
+
+        var ticket = issues.createIssue(projectId, "Prepare release", null, IssueType.TASK, null, bobId, alice);
+        var ongoing = issues.move(projectId, ticket.getIssueNumber(),
+                new MoveIssueRequest(ticket.getVersion(), IssueStatus.IN_PROGRESS), carol);
+        consumer.receive(latestStatusEvent(projectId));
+        assertTrue(inbox.page(UUID.fromString(alice.getSubject()), Long.MAX_VALUE).items().isEmpty());
+
+        var review = issues.move(projectId, ticket.getIssueNumber(),
+                new MoveIssueRequest(ongoing.version(), IssueStatus.REVIEW), carol);
+        String reviewEvent = latestStatusEvent(projectId);
+        consumer.receive(reviewEvent);
+        consumer.receive(reviewEvent);
+        // Completing the ticket as its assignee notifies the reporter only.
+        issues.move(projectId, ticket.getIssueNumber(), new MoveIssueRequest(review.version(), IssueStatus.DONE), bob);
+        consumer.receive(latestStatusEvent(projectId));
+
+        assertEquals(List.of("ISSUE_COMPLETED", "ISSUE_IN_REVIEW"),
+                inbox.page(UUID.fromString(alice.getSubject()), Long.MAX_VALUE).items().stream()
+                        .map(com.flowtrack.notifications.NotificationInbox.Item::kind).toList());
+        assertEquals(List.of("ISSUE_IN_REVIEW"),
+                inbox.page(UUID.fromString(bob.getSubject()), Long.MAX_VALUE).items().stream()
+                        .map(com.flowtrack.notifications.NotificationInbox.Item::kind).toList());
+        assertTrue(inbox.page(UUID.fromString(carol.getSubject()), Long.MAX_VALUE).items().isEmpty());
+    }
+
+    private String latestStatusEvent(long projectId) {
+        return db.queryForObject("""
+                SELECT envelope::text FROM outbox_events
+                WHERE project_id = ? AND envelope->>'eventType' = 'ISSUE_STATUS_CHANGED'
+                ORDER BY seq DESC LIMIT 1
+                """, String.class, projectId);
+    }
+
+    private static Jwt testUser(String name) {
+        return Jwt.withTokenValue("test").header("alg", "none").subject(UUID.randomUUID().toString())
+                .claim("email", name + "@example.test").claim("preferred_username", name).build();
     }
 
     private void expectMetric(String sample) throws Exception {
