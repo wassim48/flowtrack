@@ -2,7 +2,7 @@
 
 A Jira-inspired project and issue tracker built with Java 21, Spring Boot, React and TypeScript. This personal engineering project explores authorization, transactional consistency, asynchronous events, caching and automated testing.
 
-**Status:** active development. The application runs locally; production deployment and operational hardening remain in progress.
+**Status:** local Docker demo available. Delivery to a shared environment is in progress.
 
 ## Implemented features
 
@@ -26,8 +26,9 @@ A Jira-inspired project and issue tracker built with Java 21, Spring Boot, React
 | Cache | Redis 7 board cache with transactional revision invalidation and database fallback |
 | Events | Kafka 3.9, transactional outbox, retry handling and idempotent consumers |
 | Tests | JUnit, Spring Boot Test, Testcontainers, Vitest, Playwright |
-| CI | GitHub Actions backend, frontend and browser validation; coverage and test reports |
-| Local operations | Docker Compose, Spring Boot Actuator, OpenAPI |
+| CI | GitHub Actions for backend tests, frontend build and tests, the packaged browser scenario, and monitoring rules |
+| Local delivery | Docker Compose, packaged Spring Boot API, nginx gateway for React, API and Keycloak |
+| Observability | Actuator, Micrometer, Prometheus, Grafana, Alertmanager and Mailpit |
 
 The backend is a modular monolith organized by business capability. PostgreSQL stores application state and the outbox in the same transaction. Kafka consumers build notifications and activity history, while SSE informs open project sessions that data has changed. Redis accelerates board reads without replacing database authorization checks.
 
@@ -41,7 +42,7 @@ From the repository root with Docker Compose 2.24.4 or newer:
 docker compose -f infrastructure/docker-compose.yml -f infrastructure/compose.app.yml up --build --wait
 ```
 
-Open [FlowTrack on localhost:8088](http://localhost:8088) and sign in as `alice` with password `flowtrack-demo`. The demo includes Bob and Carol. See the [demo guide](docs/demo.md) for the collaboration walkthrough and the packaged browser test.
+Open [FlowTrack on localhost:8088](http://localhost:8088). Sign in as `alice`, `bob` or `carol` using the demo password `flowtrack-demo`. The demo has its own Docker volumes. See the [demo guide](docs/demo.md) for the collaboration walkthrough and the packaged browser test.
 
 ## Run locally for development
 
@@ -80,6 +81,10 @@ npm run dev
 
 Compose configuration and the imported Keycloak realm are intended for local development. Configure secrets, origins, TLS and identity-provider settings before a shared deployment.
 
+## Local monitoring
+
+The optional monitoring stack tracks API availability and latency, Redis cache outcomes, connected SSE clients and Kafka outbox delivery. Prometheus evaluates the alert rules and Alertmanager sends firing and resolved alerts to the local Mailpit inbox. See the [monitoring guide](docs/monitoring.md) to start the stack and inspect alerts.
+
 ## Validation
 
 ```powershell
@@ -88,14 +93,15 @@ Compose configuration and the imported Keycloak realm are intended for local dev
 ```
 
 ```sh
-# From frontend
+# From frontend, with Node 22 and Docker running
+npm ci
 npm run build
 npm test
-npx --no-install playwright install --with-deps chromium
-npm run test:e2e
+npx --no-install playwright install chromium
+npm run test:e2e:packaged
 ```
 
-The browser runner creates isolated containers and temporary test identities. It does not use existing local projects. See [the validation guide](docs/quality.md) for prerequisites, Edge support, report locations and CI behavior.
+The browser scenario runs the packaged stack in an isolated Docker Compose project with fresh volumes. It covers login, assignment, live Kanban updates, sprints and access revocation across Alice, Bob and Carol. See the [validation guide](docs/quality.md) for Edge support, reports and CI behavior.
 
 ## Design notes
 
@@ -107,9 +113,9 @@ The browser runner creates isolated containers and temporary test identities. It
 
 ## Remaining work
 
-- Compare implemented behavior with the complete product blueprint and close the remaining functional gaps.
+- Deliver notifications live in the inbox and extend them to important ticket status changes and assignment email.
 - Improve accessibility, responsive layouts and the overall interaction design.
-- Add alerting, backup/restore verification and a deployment pipeline.
+- Verify PostgreSQL backup and restore, and add a deployment pipeline.
 - Measure performance under load and use the results to guide database and cache tuning.
 - Strengthen production configuration and expand tests for uncovered failure paths.
 
