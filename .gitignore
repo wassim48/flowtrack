@@ -4,6 +4,8 @@ target/
 *.iml
 .env
 HELP.md
+/flowtrack-backups/
+__pycache__/
 /infrastructure/monitoring/.scrape-password
 
 # Keycloak raw realm export (may contain credentials)

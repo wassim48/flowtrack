@@ -51,3 +51,12 @@ jobs:
           path: |
             backend/flowtrack-api/target/surefire-reports/TEST-*.xml
             backend/flowtrack-api/target/site/jacoco/
+
+  recovery:
+    name: PostgreSQL backup and restore drill
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify two-database backup and restore
+        run: python3 infrastructure/postgres/test_recovery.py -v

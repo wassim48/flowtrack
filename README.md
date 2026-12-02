@@ -110,12 +110,13 @@ The browser scenario runs the packaged stack in an isolated Docker Compose proje
 - [Sprint lifecycle](docs/sprints.md)
 - [Local Prometheus and Grafana dashboard](docs/monitoring.md)
 - [Membership and access revocation](docs/membership.md)
+- [PostgreSQL backup and restore drill](docs/recovery.md)
 
 ## Remaining work
 
 - Add assignment emails.
 - Improve accessibility, responsive layouts and the overall interaction design.
-- Verify PostgreSQL backup and restore, and add a deployment pipeline.
+- Define shared-environment recovery procedures and add a deployment pipeline.
 - Measure performance under load and use the results to guide database and cache tuning.
 - Strengthen production configuration and expand tests for uncovered failure paths.
 
