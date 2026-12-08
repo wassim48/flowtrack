@@ -1,8 +1,8 @@
 package com.flowtrack.issues.application;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.flowtrack.issues.api.dto.IssueResponse;
 import com.flowtrack.issues.domain.IssueStatus;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -51,14 +51,14 @@ public class BoardCache {
         } catch (DataAccessException unavailable) {
             count("unavailable");
             return load.get();
-        } catch (JsonProcessingException invalid) {
+        } catch (JacksonException invalid) {
             count("invalid");
         }
         count("miss");
         var board = load.get();
         try {
             redis.opsForValue().set(key, json.writeValueAsString(board), TTL);
-        } catch (DataAccessException | JsonProcessingException failedWrite) {
+        } catch (DataAccessException | JacksonException failedWrite) {
             count("write_error");
         }
         return board;

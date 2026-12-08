@@ -29,7 +29,7 @@ A Jira-inspired project and issue tracker built with Java 21, Spring Boot, React
 
 | Area | Implementation |
 | --- | --- |
-| Backend | Java 21, Spring Boot 3.5, Spring MVC, JPA and JDBC, Maven Wrapper |
+| Backend | Java 21, Spring Boot 4.2, Spring MVC, JPA and JDBC, Maven Wrapper |
 | Frontend | React 19, TypeScript, Vite, Keycloak JS |
 | Security | Spring Security OAuth2 Resource Server, JWT, project-level authorization |
 | Persistence | PostgreSQL 16, Flyway migrations, database constraints |

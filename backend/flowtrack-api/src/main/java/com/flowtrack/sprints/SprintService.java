@@ -1,6 +1,6 @@
 package com.flowtrack.sprints;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.flowtrack.projects.domain.ProjectRole;
 import com.flowtrack.projects.persistence.ProjectMemberRepository;
 import com.flowtrack.projects.persistence.ProjectRepository;

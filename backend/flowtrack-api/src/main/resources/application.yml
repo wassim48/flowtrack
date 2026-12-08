@@ -9,6 +9,7 @@ spring:
       "[mail.smtp.timeout]": 3000
       "[mail.smtp.writetimeout]": 3000
   jackson:
+    use-jackson2-defaults: true
     deserialization:
       accept-float-as-int: false
   kafka:

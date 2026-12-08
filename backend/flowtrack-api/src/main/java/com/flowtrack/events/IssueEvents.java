@@ -1,6 +1,6 @@
 package com.flowtrack.events;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.flowtrack.issues.domain.Issue;
 import com.flowtrack.issues.domain.IssueStatus;
 import org.springframework.jdbc.core.JdbcTemplate;

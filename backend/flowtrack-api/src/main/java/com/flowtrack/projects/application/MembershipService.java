@@ -20,11 +20,11 @@ public class MembershipService {
     private final com.flowtrack.issues.persistence.IssueRepository issues;
     private final com.flowtrack.events.IssueEvents events;
     private final org.springframework.jdbc.core.JdbcTemplate db;
-    private final com.fasterxml.jackson.databind.ObjectMapper json;
+    private final tools.jackson.databind.ObjectMapper json;
 
     public MembershipService(ProjectMemberRepository members, ProjectRepository projects, UserRepository users,com.flowtrack.issues.persistence.IssueRepository issues,
                              com.flowtrack.events.IssueEvents events,org.springframework.jdbc.core.JdbcTemplate db,
-                             com.fasterxml.jackson.databind.ObjectMapper json) {
+                             tools.jackson.databind.ObjectMapper json) {
         this.members = members;
         this.projects = projects;
         this.users = users;
