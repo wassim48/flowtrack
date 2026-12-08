@@ -1,6 +1,7 @@
 package com.flowtrack.sprints;
 
 import tools.jackson.databind.ObjectMapper;
+import com.flowtrack.events.OutboxTraceContext;
 import com.flowtrack.projects.domain.ProjectRole;
 import com.flowtrack.projects.persistence.ProjectMemberRepository;
 import com.flowtrack.projects.persistence.ProjectRepository;
@@ -174,7 +175,7 @@ public class SprintService {
                 .put("schemaVersion",1).put("aggregateType","SPRINT").put("aggregateId",Long.toString(sprint))
                 .put("projectId",Long.toString(project)).put("actorId",Long.toString(actor))
                 .put("occurredAt",OffsetDateTime.now().toString()).set("data",json.valueToTree(data));
-        db.update("INSERT INTO outbox_events(event_id,project_id,topic,envelope) VALUES(?,?,?,?::jsonb)",
-                id,project,"flowtrack.sprint.events",envelope.toString());
+        db.update("INSERT INTO outbox_events(event_id,project_id,topic,envelope,trace_parent) VALUES(?,?,?,?::jsonb,?)",
+                id,project,"flowtrack.sprint.events",envelope.toString(),OutboxTraceContext.capture());
     }
 }

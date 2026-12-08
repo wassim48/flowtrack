@@ -1,0 +1,24 @@
+spring:
+  kafka:
+    template:
+      observation-enabled: true
+    listener:
+      observation-enabled: true
+
+management:
+  tracing:
+    export:
+      otlp:
+        enabled: true
+    propagation:
+      type: w3c
+    sampling:
+      probability: 1.0
+  observations:
+    enable:
+      "[tasks.scheduled.execution]": false
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${FLOWTRACK_TRACING_ENDPOINT:http://localhost:4318/v1/traces}

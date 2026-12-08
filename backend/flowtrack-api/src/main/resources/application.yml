@@ -55,6 +55,14 @@ springdoc:
     enabled: ${FLOWTRACK_SWAGGER_ENABLED:false}
 
 management:
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  tracing:
+    export:
+      otlp:
+        enabled: false
   health:
     mail:
       enabled: false

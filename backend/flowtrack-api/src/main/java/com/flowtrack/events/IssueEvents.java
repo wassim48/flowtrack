@@ -43,12 +43,13 @@ public class IssueEvents {
         var id = UUID.randomUUID();
         long project = issue.getProject().getId();
         int rows = db.update("""
-                INSERT INTO outbox_events(event_id,project_id,topic,envelope)
-                SELECT ?,?,?,jsonb_build_object('eventId',?::uuid,'eventType',?::text,'schemaVersion',1,
+                INSERT INTO outbox_events(event_id,project_id,topic,trace_parent,envelope)
+                SELECT ?,?,?,?,jsonb_build_object('eventId',?::uuid,'eventType',?::text,'schemaVersion',1,
                     'aggregateType',?::text,'aggregateId',?::text,'projectId',?::text,'actorId',id::text,
                     'occurredAt',clock_timestamp(),'data',?::jsonb)
                 FROM users WHERE keycloak_id=?
-                """, id, project, topic, id, type, aggregate, aggregateId, project, data.toString(), UUID.fromString(actor.getSubject()));
+                """, id, project, topic, OutboxTraceContext.capture(), id, type, aggregate, aggregateId, project,
+                data.toString(), UUID.fromString(actor.getSubject()));
         if (rows != 1) throw new IllegalStateException("Event actor is missing");
     }
 

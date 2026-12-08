@@ -1,0 +1,10 @@
+services:
+  api:
+    environment:
+      SPRING_PROFILES_ACTIVE: tracing
+      FLOWTRACK_TRACING_ENDPOINT: http://jaeger:4318/v1/traces
+
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    ports:
+      - "127.0.0.1:${FLOWTRACK_JAEGER_PORT:-16686}:16686"

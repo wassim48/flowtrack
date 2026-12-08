@@ -140,6 +140,7 @@ The browser scenario runs the packaged stack in an isolated Docker Compose proje
 - [Event catalog](docs/event-catalog.md)
 - [Sprint lifecycle](docs/sprints.md)
 - [Local Prometheus and Grafana dashboard](docs/monitoring.md)
+- [Local OpenTelemetry tracing with Jaeger](docs/tracing.md)
 - [Membership and access revocation](docs/membership.md)
 - [PostgreSQL backup and restore drill](docs/recovery.md)
 - [Assignment emails in the local demo](docs/assignment-email.md)

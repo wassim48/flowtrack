@@ -1,4 +1,5 @@
 import {test,expect,type Page} from '@playwright/test'
+import {randomBytes} from 'node:crypto'
 
 async function login(page:Page, username:string) {
   await page.goto('/')
@@ -43,6 +44,17 @@ test('Alice assigne un ticket à Bob, qui le déplace en cours',async ({browser,
     await firstForm.getByLabel('Étiquettes').fill('Backend, sécurité, backend')
     await firstForm.getByLabel('Échéance').fill('2026-11-26')
     await firstForm.getByLabel('Points d’effort').fill('3')
+    const jaegerUrl = process.env.FLOWTRACK_E2E_JAEGER_URL
+    const traceId = randomBytes(16).toString('hex')
+    if (jaegerUrl) {
+      await alice.route(/\/api\/projects\/\d+\/issues$/, async route => {
+        if (route.request().method() !== 'POST') return route.continue()
+        await route.continue({headers: {
+          ...route.request().headers(),
+          traceparent: '00-' + traceId + '-0123456789abcdef-01'
+        }})
+      }, {times:1})
+    }
     await alice.getByRole('button',{name:'Créer le ticket'}).click()
     await expect(alice.locator('article')).toContainText('bob')
     const mailpitUrl = process.env.FLOWTRACK_E2E_MAILPIT_URL
@@ -56,6 +68,30 @@ test('Alice assigne un ticket à Bob, qui le déplace en cours',async ({browser,
         return messages.filter(message => message.Subject === 'FlowTrack : ticket TEST-1 assigné')
           .flatMap(message => message.To.map(recipient => recipient.Address))
       }, {timeout: 20000}).toEqual(['bob@example.test'])
+    }
+    if (jaegerUrl) {
+      await expect.poll(async () => {
+        const response = await alice.request.get(jaegerUrl + '/api/v3/traces/' + traceId)
+        if (!response.ok()) return false
+        const {result} = await response.json() as {result?: {resourceSpans: {scopeSpans: {spans: {
+          spanId: string
+          parentSpanId?: string
+          kind: number
+        }[]}[]}[]}}
+        const spans = (result?.resourceSpans ?? []).flatMap(resource => resource.scopeSpans.flatMap(scope => scope.spans))
+        const byId = new Map(spans.map(span => [span.spanId, span]))
+        // Jaeger emits the numeric OTLP span kinds: server=2, producer=4, consumer=5.
+        return spans.some(consumer => {
+          if (consumer.kind !== 5) return false
+          const producer = byId.get(consumer.parentSpanId ?? '')
+          if (producer?.kind !== 4) return false
+          for (let ancestor = byId.get(producer.parentSpanId ?? ''); ancestor;
+            ancestor = byId.get(ancestor.parentSpanId ?? '')) {
+            if (ancestor.kind === 2) return true
+          }
+          return false
+        })
+      }, {timeout:30000}).toBe(true)
     }
     await alice.getByRole('button',{name:'Vérifier la connexion'}).click()
     await expect(alice.getByRole('dialog').getByLabel('Échéance')).toHaveValue('2026-11-26')

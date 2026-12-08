@@ -1,5 +1,7 @@
 package com.flowtrack.projects.application;
 
+import com.flowtrack.events.OutboxTraceContext;
+
 import com.flowtrack.projects.domain.*;
 import com.flowtrack.projects.persistence.*;
 import com.flowtrack.users.UserRepository;
@@ -105,8 +107,8 @@ public class MembershipService {
                 .put("aggregateType","MEMBERSHIP").put("aggregateId",Long.toString(target))
                 .put("projectId",Long.toString(project)).put("actorId",Long.toString(actor))
                 .put("occurredAt",java.time.OffsetDateTime.now().toString()).set("data",data);
-        db.update("INSERT INTO outbox_events(event_id,project_id,topic,envelope) VALUES(?,?,?,?::jsonb)",
-                id,project,"flowtrack.membership.events",event.toString());
+        db.update("INSERT INTO outbox_events(event_id,project_id,topic,envelope,trace_parent) VALUES(?,?,?,?::jsonb,?)",
+                id,project,"flowtrack.membership.events",event.toString(),OutboxTraceContext.capture());
     }
 
     @Transactional
