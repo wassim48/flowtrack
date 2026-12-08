@@ -111,10 +111,10 @@ The browser scenario runs the packaged stack in an isolated Docker Compose proje
 - [Local Prometheus and Grafana dashboard](docs/monitoring.md)
 - [Membership and access revocation](docs/membership.md)
 - [PostgreSQL backup and restore drill](docs/recovery.md)
+- [Assignment emails in the local demo](docs/assignment-email.md)
 
-## Remaining work
+## After the local demo release
 
-- Add assignment emails.
 - Improve accessibility, responsive layouts and the overall interaction design.
 - Define shared-environment recovery procedures and add a deployment pipeline.
 - Measure performance under load and use the results to guide database and cache tuning.

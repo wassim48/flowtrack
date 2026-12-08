@@ -40,6 +40,18 @@ test('Alice assigne un ticket à Bob, qui le déplace en cours',async ({browser,
     await firstForm.getByLabel('Points d’effort').fill('3')
     await alice.getByRole('button',{name:'Créer le ticket'}).click()
     await expect(alice.locator('article')).toContainText('bob')
+    const mailpitUrl = process.env.FLOWTRACK_E2E_MAILPIT_URL
+    if (mailpitUrl) {
+      await expect.poll(async () => {
+        const response = await alice.request.get(mailpitUrl + '/api/v1/messages')
+        if (!response.ok()) return []
+        const {messages} = await response.json() as {
+          messages: {Subject: string; To: {Address: string}[]}[]
+        }
+        return messages.filter(message => message.Subject === 'FlowTrack : ticket TEST-1 assigné')
+          .flatMap(message => message.To.map(recipient => recipient.Address))
+      }, {timeout: 20000}).toEqual(['bob@example.test'])
+    }
     await alice.getByRole('button',{name:'Vérifier la connexion'}).click()
     await expect(alice.getByRole('dialog').getByLabel('Échéance')).toHaveValue('2026-11-26')
     await expect(alice.getByRole('dialog').getByLabel('Points d’effort')).toHaveValue('3')

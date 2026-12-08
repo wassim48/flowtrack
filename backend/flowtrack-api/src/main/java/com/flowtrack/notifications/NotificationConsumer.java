@@ -2,6 +2,7 @@ package com.flowtrack.notifications;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
@@ -16,9 +17,13 @@ public class NotificationConsumer {
     private final JdbcTemplate db;
     private final ObjectMapper json;
 
-    public NotificationConsumer(JdbcTemplate db, ObjectMapper json) {
+    private final boolean assignmentMailEnabled;
+
+    public NotificationConsumer(JdbcTemplate db, ObjectMapper json,
+            @Value("${flowtrack.assignment-mail.enabled:false}") boolean assignmentMailEnabled) {
         this.db = db;
         this.json = json;
+        this.assignmentMailEnabled = assignmentMailEnabled;
     }
 
     @Transactional
@@ -61,10 +66,18 @@ public class NotificationConsumer {
         String issueKey = data.required("issueKey").asText();
         var occurredAt = OffsetDateTime.parse(event.required("occurredAt").asText());
         for (long recipient : recipients) {
-            db.update("""
+            int inserted = db.update("""
                     INSERT INTO notifications(event_id,recipient_id,project_id,actor_id,issue_key,kind,occurred_at)
                     VALUES (?,?,?,?,?,?,?) ON CONFLICT(event_id,recipient_id) DO NOTHING
                     """, eventId, recipient, projectId, actorId, issueKey, kind, occurredAt);
+            if (assignmentMailEnabled && inserted == 1 && eventType.equals("ISSUE_ASSIGNED")
+                    && recipient != actorId) {
+                long issueId = Long.parseLong(event.required("aggregateId").asText());
+                db.update("""
+                        INSERT INTO assignment_mail(notification_id, issue_id)
+                        SELECT id, ? FROM notifications WHERE event_id = ? AND recipient_id = ?
+                        """, issueId, eventId, recipient);
+            }
         }
     }
 

@@ -2,6 +2,11 @@ server:
   port: 8080
 
 spring:
+  mail:
+    properties:
+      "[mail.smtp.connectiontimeout]": 3000
+      "[mail.smtp.timeout]": 3000
+      "[mail.smtp.writetimeout]": 3000
   jackson:
     deserialization:
       accept-float-as-int: false
@@ -42,6 +47,8 @@ spring:
 
 management:
   health:
+    mail:
+      enabled: false
     redis:
       enabled: false # The board falls back to PostgreSQL when Redis is offline.
   endpoints:

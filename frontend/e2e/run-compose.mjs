@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url'
 
 const infrastructure = fileURLToPath(new URL('../../infrastructure/', import.meta.url))
 const project = 'flowtrack-e2e-' + randomUUID().slice(0, 8)
-const env = {...process.env, FLOWTRACK_PORT: '15173'}
+const env = {...process.env, FLOWTRACK_PORT: '15173', FLOWTRACK_MAIL_PORT: '18026'}
 const composeArgs = ['compose', '-p', project, '-f', 'docker-compose.yml', '-f', 'compose.app.yml']
 
 function compose(...args) {
@@ -19,7 +19,7 @@ try {
   }
   const test = spawnSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--config', 'e2e/playwright.config.ts'], {
     stdio: 'inherit',
-    env: {...env, FLOWTRACK_E2E_BASE_URL: 'http://localhost:15173', FLOWTRACK_E2E_PASSWORD: 'flowtrack-demo'}
+    env: {...env, FLOWTRACK_E2E_BASE_URL: 'http://localhost:15173', FLOWTRACK_E2E_PASSWORD: 'flowtrack-demo', FLOWTRACK_E2E_MAILPIT_URL: 'http://127.0.0.1:18026'}
   })
   if (test.error) throw test.error
   process.exitCode = test.status ?? 1
