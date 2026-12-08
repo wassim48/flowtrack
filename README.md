@@ -4,26 +4,40 @@
 [![Frontend and browser CI](https://github.com/wassim48/flowtrack/actions/workflows/frontend.yml/badge.svg?branch=main)](https://github.com/wassim48/flowtrack/actions/workflows/frontend.yml)
 [![Monitoring CI](https://github.com/wassim48/flowtrack/actions/workflows/monitoring.yml/badge.svg?branch=main)](https://github.com/wassim48/flowtrack/actions/workflows/monitoring.yml)
 
-A Jira-inspired project and issue tracker built with Java 21, Spring Boot, React and TypeScript. This personal engineering project explores authorization, transactional consistency, asynchronous events, caching and automated testing.
+FlowTrack is a full-stack issue tracker for teams that organize work in projects, Kanban boards, and sprints. In the local demo, Alice assigns a ticket to Bob, Bob receives a notification and moves it, and Alice's board updates without a reload.
 
-**Status:** the local Docker demo is ready. Shared deployment is planned.
+[Run the demo](#run-the-docker-demo) · [See the Kanban board](#demo-preview) · [Explore the architecture](#architecture)
 
-## Implemented features
+## What to review
 
-- Multiple projects with project-scoped membership and administrator, member and viewer roles.
-- Keycloak authentication with Authorization Code + PKCE in the frontend and JWT validation in the API.
-- Kanban tickets with description, type, priority, assignee, labels, due date and story points.
-- Status transitions, drag and drop, filters and optimistic locking to reject stale updates.
-- Sprint planning, a single active sprint per project, explicit handling of unfinished tickets and preserved closing results.
-- Comments, ticket activity history and an automatically refreshed inbox for assignments, mentions and ticket milestones.
-- Authenticated project SSE streams that refresh open boards, including membership changes and access revocation.
-- Administrator membership management with protection against removing the last administrator.
+| Scenario | What the test verifies |
+| --- | --- |
+| Kafka is temporarily unavailable | The ticket and its outbox events commit while the broker is paused. After Kafka recovers, the original event IDs reach the broker and replay leaves the inbox and activity history free of duplicates. [Outbox integration test](backend/flowtrack-api/src/test/java/com/flowtrack/events/OutboxIntegrationTest.java) |
+| A viewer calls the API directly or a client sends a stale update | The API denies the viewer's write and returns HTTP 409 for a stale ticket version. [Issue API integration tests](backend/flowtrack-api/src/test/java/com/flowtrack/issues/IssueControllerIntegrationTest.java) |
+| Alice and Bob work from separate browser sessions | Playwright exercises the packaged app, including assignment email delivery to Mailpit, live board updates, sprint planning and access revocation. [Browser test](frontend/e2e/assignment.e2e.ts) |
+
+## Run the Docker demo
+
+From the repository root with Docker running and Docker Compose 2.24.4 or newer, run:
+
+```sh
+docker compose -f infrastructure/docker-compose.yml -f infrastructure/compose.app.yml up --build --wait
+```
+
+Open [FlowTrack on localhost:8088](http://localhost:8088). Sign in as `alice` or `bob` using the local demo password `flowtrack-demo`. Bob needs to sign in once before Alice can add him to a project. Follow the [two-browser walkthrough](docs/demo.md) for the full scenario and shutdown command.
 
 ## Demo preview
 
 ![FlowTrack Kanban board with a sample ticket in each workflow column](docs/images/kanban.png)
 
-[View the notification inbox](docs/images/notifications.png) or follow the [Alice and Bob walkthrough](docs/demo.md).
+[View the notification inbox](docs/images/notifications.png).
+
+## Implemented features
+
+- Project-scoped membership with administrator, member and viewer roles, and protection against removing the last administrator.
+- Kanban tickets with descriptions, assignees, priorities, labels, due dates, story points, filters and drag and drop.
+- Sprint planning with one active sprint per project, explicit handling of unfinished tickets and preserved closing results.
+- Comments, ticket activity, an in-app inbox and authenticated live board updates, including membership changes and access revocation.
 
 ## Engineering
 
@@ -31,14 +45,14 @@ A Jira-inspired project and issue tracker built with Java 21, Spring Boot, React
 | --- | --- |
 | Backend | Java 21, Spring Boot 4.2, Spring MVC, JPA and JDBC, Maven Wrapper |
 | Frontend | React 19, TypeScript, Vite, Keycloak JS |
-| Security | Spring Security OAuth2 Resource Server, JWT, project-level authorization |
+| Security | Keycloak Authorization Code with PKCE, Spring Security JWT validation, project-level authorization |
 | Persistence | PostgreSQL 16, Flyway migrations, database constraints |
 | Cache | Redis 7 board cache with transactional revision invalidation and database fallback |
 | Events | Kafka 4.3, transactional outbox, retry handling and idempotent consumers |
 | Tests | JUnit, Spring Boot Test, Testcontainers, Vitest, Playwright |
 | CI | GitHub Actions for backend tests, frontend build and tests, the packaged browser scenario, and monitoring rules |
 | Local delivery | Docker Compose, packaged Spring Boot API, nginx gateway for React, API and Keycloak |
-| Observability | Actuator, Micrometer, Prometheus, Grafana, Alertmanager and Mailpit |
+| Observability | Actuator, Micrometer, Prometheus, Grafana, Alertmanager, optional OpenTelemetry tracing with Jaeger |
 
 The backend is a modular monolith organized by business capability. PostgreSQL stores application state and the outbox in the same transaction. Kafka consumers build notifications and activity history, while SSE informs open project sessions that data has changed. Redis accelerates board reads without replacing database authorization checks.
 
@@ -61,17 +75,7 @@ flowchart LR
     Grafana["Grafana"] -->|Query metrics| Prometheus
 ```
 
-A ticket status change commits the updated ticket and an outbox event in one PostgreSQL transaction. The publisher retries delivery to Kafka. Consumers deduplicate activity and notifications, and the API sends an SSE signal so open browsers reload the board. Board reads check project membership in PostgreSQL, then try Redis using the current board revision. If Redis is unavailable, PostgreSQL serves the board.
-
-## Run the Docker demo
-
-From the repository root with Docker Compose 2.24.4 or newer:
-
-```sh
-docker compose -f infrastructure/docker-compose.yml -f infrastructure/compose.app.yml up --build --wait
-```
-
-Open [FlowTrack on localhost:8088](http://localhost:8088). Sign in as `alice`, `bob` or `carol` using the demo password `flowtrack-demo`. The demo has its own Docker volumes. See the [demo guide](docs/demo.md) for the collaboration walkthrough and the packaged browser test.
+A ticket status change commits the updated ticket and an outbox event in one PostgreSQL transaction. The publisher retries delivery to Kafka. If Kafka acknowledges an event before the application records publication, a retry can deliver that event again. Consumers deduplicate activity and notifications by event ID, and the API sends an SSE signal so open browsers refresh the board. Board reads check project membership in PostgreSQL, then try Redis using the current board revision. If Redis is unavailable, PostgreSQL serves the board.
 
 ## Run locally for development
 
@@ -145,11 +149,8 @@ The browser scenario runs the packaged stack in an isolated Docker Compose proje
 - [PostgreSQL backup and restore drill](docs/recovery.md)
 - [Assignment emails in the local demo](docs/assignment-email.md)
 
-## After the local demo release
+## Deployment scope
 
-- Improve accessibility, responsive layouts and the overall interaction design.
-- Define shared-environment recovery procedures and add a deployment pipeline.
-- Measure performance under load and use the results to guide database and cache tuning.
-- Strengthen production configuration and expand tests for uncovered failure paths.
+The repository provides a loopback Docker Compose demo with fixture accounts and email captured by Mailpit. Shared deployment needs environment-specific credentials, TLS configuration and operational procedures. The included recovery drill verifies a PostgreSQL restore. Capacity and recovery targets for a shared environment still need to be measured.
 
 Wassim Lahdoudi — Java / Spring Boot / React
