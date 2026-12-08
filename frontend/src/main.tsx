@@ -112,7 +112,7 @@ function ProjectBoard({project,onLostAccess}:{project:Project;onLostAccess:(id:n
     </p>}
     <p>{members.find(m=>m.id===ticket.assigneeId)?.name || 'Non assigné'}</p>
     <button aria-label={'Historique de '+ticket.issueKey} onClick={()=>setHistory(ticket)}>Historique</button>
-    {writable && transition(ticket) && <button disabled={busy || !!error} onClick={()=>move(ticket)}>Passer en « {labels[transition(ticket)!.newStatus]} » →</button>}</article>)}
+    {writable && transition(ticket) && <button disabled={moving || !!error} onClick={()=>move(ticket)}>Passer en « {labels[transition(ticket)!.newStatus]} » →</button>}</article>)}
     {!visibleBoard[status].length && <p className="empty">{board[status].length ? "Aucun résultat dans cette colonne" : "Aucun ticket"}</p>}</section>)}</div>}
     </div>
     {history && <HistoryDialog projectId={project.id} ticket={history} close={()=>setHistory(null)}/>}
