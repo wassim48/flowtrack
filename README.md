@@ -1,8 +1,12 @@
 # FlowTrack
 
+[![Backend CI](https://github.com/wassim48/flowtrack/actions/workflows/backend.yml/badge.svg?branch=main)](https://github.com/wassim48/flowtrack/actions/workflows/backend.yml)
+[![Frontend and browser CI](https://github.com/wassim48/flowtrack/actions/workflows/frontend.yml/badge.svg?branch=main)](https://github.com/wassim48/flowtrack/actions/workflows/frontend.yml)
+[![Monitoring CI](https://github.com/wassim48/flowtrack/actions/workflows/monitoring.yml/badge.svg?branch=main)](https://github.com/wassim48/flowtrack/actions/workflows/monitoring.yml)
+
 A Jira-inspired project and issue tracker built with Java 21, Spring Boot, React and TypeScript. This personal engineering project explores authorization, transactional consistency, asynchronous events, caching and automated testing.
 
-**Status:** local Docker demo available. Delivery to a shared environment is in progress.
+**Status:** the local Docker demo is ready. Shared deployment is planned.
 
 ## Implemented features
 
@@ -14,6 +18,12 @@ A Jira-inspired project and issue tracker built with Java 21, Spring Boot, React
 - Comments, ticket activity history and an automatically refreshed inbox for assignments, mentions and ticket milestones.
 - Authenticated project SSE streams that refresh open boards, including membership changes and access revocation.
 - Administrator membership management with protection against removing the last administrator.
+
+## Demo preview
+
+![FlowTrack Kanban board with a sample ticket in each workflow column](docs/images/kanban.png)
+
+[View the notification inbox](docs/images/notifications.png) or follow the [Alice and Bob walkthrough](docs/demo.md).
 
 ## Engineering
 
@@ -33,6 +43,25 @@ A Jira-inspired project and issue tracker built with Java 21, Spring Boot, React
 The backend is a modular monolith organized by business capability. PostgreSQL stores application state and the outbox in the same transaction. Kafka consumers build notifications and activity history, while SSE informs open project sessions that data has changed. Redis accelerates board reads without replacing database authorization checks.
 
 Database constraints and application checks enforce project isolation, issue numbering, membership rules and sprint invariants. Write paths coordinate through project locking, and ticket updates also check their version.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    UI["React browser"] -->|REST and SSE| Gateway["nginx gateway"]
+    Gateway --> API["Spring Boot API"]
+    Gateway --> IdP["Keycloak"]
+    API -->|Fetch JWT signing keys| IdP
+    API -->|Project access, writes and outbox| DB[("PostgreSQL")]
+    API -->|Versioned board cache| Cache[("Redis")]
+    API -->|Outbox publisher| Kafka["Kafka"]
+    Kafka -->|Activity, notifications and board updates| API
+    API -->|Assignment emails| Mailpit["Mailpit"]
+    Prometheus["Prometheus"] -->|Scrape metrics| API
+    Grafana["Grafana"] -->|Query metrics| Prometheus
+```
+
+A ticket status change commits the updated ticket and an outbox event in one PostgreSQL transaction. The publisher retries delivery to Kafka. Consumers deduplicate activity and notifications, and the API sends an SSE signal so open browsers reload the board. Board reads check project membership in PostgreSQL, then try Redis using the current board revision. If Redis is unavailable, PostgreSQL serves the board.
 
 ## Run the Docker demo
 
