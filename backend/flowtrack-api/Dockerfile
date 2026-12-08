@@ -6,7 +6,7 @@ COPY src/ src/
 RUN --mount=type=cache,target=/root/.m2 sh mvnw --batch-mode --no-transfer-progress -Dmaven.test.skip=true package
 
 FROM eclipse-temurin:21-jre-alpine
-RUN addgroup -S flowtrack && adduser -S -G flowtrack flowtrack
+RUN apk upgrade --no-cache && addgroup -S flowtrack && adduser -S -G flowtrack flowtrack
 WORKDIR /app
 COPY --from=build /build/target/flowtrack-api-*.jar app.jar
 USER flowtrack

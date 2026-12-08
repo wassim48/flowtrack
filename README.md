@@ -34,7 +34,7 @@ A Jira-inspired project and issue tracker built with Java 21, Spring Boot, React
 | Security | Spring Security OAuth2 Resource Server, JWT, project-level authorization |
 | Persistence | PostgreSQL 16, Flyway migrations, database constraints |
 | Cache | Redis 7 board cache with transactional revision invalidation and database fallback |
-| Events | Kafka 3.9, transactional outbox, retry handling and idempotent consumers |
+| Events | Kafka 4.3, transactional outbox, retry handling and idempotent consumers |
 | Tests | JUnit, Spring Boot Test, Testcontainers, Vitest, Playwright |
 | CI | GitHub Actions for backend tests, frontend build and tests, the packaged browser scenario, and monitoring rules |
 | Local delivery | Docker Compose, packaged Spring Boot API, nginx gateway for React, API and Keycloak |
@@ -79,7 +79,7 @@ Prerequisites: Java 21, Node 22 and Docker with Docker Compose. Use separate ter
 
 ```sh
 cd infrastructure
-docker compose up -d
+docker compose up -d --build
 ```
 
 From `backend/flowtrack-api`:
@@ -102,13 +102,15 @@ npm run dev
 | Frontend | http://localhost:5173 |
 | API | http://localhost:8080 |
 | API health | http://localhost:8080/actuator/health |
-| Swagger UI | http://localhost:8080/swagger-ui.html |
+| Swagger UI (opt-in) | http://localhost:8080/swagger-ui.html |
 | Keycloak | http://localhost:8081 |
 | PostgreSQL | localhost:15432 |
 | Redis | localhost:16379 |
 | Kafka | localhost:19092 |
 
 Compose configuration and the imported Keycloak realm are intended for local development. Configure secrets, origins, TLS and identity-provider settings before a shared deployment.
+
+Monitoring and security configuration are described in the [security guide](docs/security.md).
 
 ## Local monitoring
 

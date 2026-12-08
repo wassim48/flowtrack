@@ -30,6 +30,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+      - run: npm audit --audit-level=high
 
   browser:
     name: Alice, Bob and Carol on the Docker stack

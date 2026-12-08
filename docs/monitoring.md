@@ -11,7 +11,7 @@ if (-not (Test-Path -LiteralPath $metricsPasswordFile)) {
 }
 $env:FLOWTRACK_MONITORING_PASSWORD = (Get-Content -LiteralPath $metricsPasswordFile -Raw).Trim()
 $env:SPRING_PROFILES_ACTIVE = 'monitoring'
-docker compose -f infrastructure/docker-compose.yml -f infrastructure/compose.monitoring.yml up -d
+docker compose -f infrastructure/docker-compose.yml -f infrastructure/compose.monitoring.yml up -d --build
 Set-Location backend/flowtrack-api
 .\mvnw.cmd spring-boot:run
 ```

@@ -30,7 +30,10 @@ services:
       - alertmanager-data:/alertmanager
 
   mailpit:
-    image: axllent/mailpit:v1.34.0
+    image: flowtrack-local/mailpit:v1.34.0
+    build:
+      context: ./images
+      target: mailpit
     ports:
       - "127.0.0.1:8025:8025"
     environment:
@@ -40,7 +43,10 @@ services:
       - mailpit-data:/data
 
   grafana:
-    image: grafana/grafana:13.3.2
+    image: flowtrack-local/grafana:13.3.2
+    build:
+      context: ./images
+      target: grafana
     ports:
       - "127.0.0.1:3000:3000"
     environment:

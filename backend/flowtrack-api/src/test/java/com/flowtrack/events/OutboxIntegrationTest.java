@@ -47,7 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Testcontainers
 class OutboxIntegrationTest {
     @Container static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
-    @Container static KafkaContainer broker = new KafkaContainer("apache/kafka:3.9.1");
+    @Container static KafkaContainer broker = new KafkaContainer("apache/kafka:4.3.2");
 
     @DynamicPropertySource
     static void config(DynamicPropertyRegistry r) {

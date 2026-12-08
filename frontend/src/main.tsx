@@ -166,7 +166,7 @@ function TicketEditor({ticket,projectId,close,saved,members,writable}:{members:M
       finally{setBusy(false)}
     }}>
       <h2>{ticket.issueKey}</h2><p>{types[ticket.issueType]} · {labels[ticket.status]}</p>
-      <fieldset disabled={!writable} style={{border:0,padding:0,display:'grid',gap:12}}><TicketFields ticket={ticket} members={members}/></fieldset>
+      <fieldset disabled={!writable} className="ticket-editor-fields"><TicketFields ticket={ticket} members={members}/></fieldset>
       {error && <p role="alert">{error}</p>}
       {members.some(m=>m.currentUser && m.role==='PROJECT_ADMIN') && <button type="button" disabled={busy} onClick={async ()=>{
         if (!window.confirm('Supprimer définitivement le ticket '+ticket.issueKey+' ?')) return

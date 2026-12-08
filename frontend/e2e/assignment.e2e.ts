@@ -11,6 +11,11 @@ async function login(page:Page, username:string) {
 }
 
 test('Alice assigne un ticket à Bob, qui le déplace en cours',async ({browser,page:alice,baseURL})=>{
+  if (process.env.FLOWTRACK_E2E_BASE_URL) {
+    const response = await alice.request.get('/')
+    expect(response.headers()['content-security-policy']).toContain("frame-ancestors 'none'")
+    expect(response.headers()['x-content-type-options']).toBe('nosniff')
+  }
   const session=await browser.newContext({baseURL})
   try {
     const bob=await session.newPage()

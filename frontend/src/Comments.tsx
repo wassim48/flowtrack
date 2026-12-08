@@ -37,7 +37,7 @@ export function Comments({projectId,number,writable}:{projectId:number;number:nu
     }}><label>Message<textarea name="body" required maxLength={4000} placeholder="Mentionner un membre avec @nom"/></label>
       <button disabled={busy}>Publier</button></form>}
     {error && <p role="alert">{error}</p>}
-    {items.map(c=><div key={c.id}><strong>{c.author}</strong> · <time dateTime={c.createdAt}>{new Date(c.createdAt).toLocaleString('fr-FR')}</time><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{c.body}</p></div>)}
+    {items.map(c=><div key={c.id}><strong>{c.author}</strong> · <time dateTime={c.createdAt}>{new Date(c.createdAt).toLocaleString('fr-FR')}</time><p className="comment-body">{c.body}</p></div>)}
     {more && <button onClick={previous} disabled={busy}>Commentaires précédents</button>}
   </div>
 }

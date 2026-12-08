@@ -27,7 +27,11 @@ try {
     credentials:[{type:'password',value:secret,temporary:false}]}))
   const realmFile = join(temp,'flowtrack-realm.json')
   writeFileSync(realmFile,JSON.stringify({realm:'flowtrack',enabled:true,users,clients:[{
-    clientId:'flowtrack-frontend',publicClient:true,standardFlowEnabled:true,
+    clientId:'flowtrack-frontend',publicClient:true,standardFlowEnabled:true,directAccessGrantsEnabled:false,
+    protocolMappers:[{
+      name:'flowtrack-api-audience',protocol:'openid-connect',protocolMapper:'oidc-audience-mapper',
+      config:{'included.custom.audience':'flowtrack-api','id.token.claim':'false','access.token.claim':'true'}
+    }],
     redirectUris:[origin+'/*'],webOrigins:[origin],attributes:{'pkce.code.challenge.method':'S256'}
   }]}),{mode:0o644})
   const kafka=docker('create','-p','127.0.0.1:29092:29092',
@@ -36,7 +40,7 @@ try {
     '-e','KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://localhost:29092',
     '-e','KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT',
     '-e','KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER','-e','KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093',
-    '-e','KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1','apache/kafka:3.9.1')
+    '-e','KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1','apache/kafka:4.3.2')
   ids.push(kafka)
   docker('start',kafka)
   const db=docker('create','-p','127.0.0.1:25432:5432','-e','POSTGRES_DB=flowtrack',
@@ -44,7 +48,7 @@ try {
     '--health-cmd','pg_isready -U flowtrack -d flowtrack','--health-interval','1s','--health-timeout','3s','--health-retries','30','postgres:16-alpine')
   ids.push(db)
   docker('start',db)
-  const kc=docker('create','-p','127.0.0.1:18081:8080','--mount','type=bind,src='+temp+',dst=/opt/keycloak/data/import,readonly','quay.io/keycloak/keycloak:26.0','start-dev','--import-realm')
+  const kc=docker('create','-p','127.0.0.1:18081:8080','--mount','type=bind,src='+temp+',dst=/opt/keycloak/data/import,readonly','quay.io/keycloak/keycloak:26.8.2','start-dev','--import-realm')
   ids.push(kc)
 
   docker('start',kc)

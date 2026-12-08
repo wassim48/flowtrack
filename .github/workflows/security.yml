@@ -1,0 +1,59 @@
+name: Container security scan
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the demo images
+        run: |
+          docker compose -f infrastructure/docker-compose.yml -f infrastructure/compose.app.yml build --pull
+          docker compose -f infrastructure/docker-compose.yml -f infrastructure/compose.monitoring.yml build --pull grafana
+      - name: Scan the API image and its Java dependencies
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          scan-type: image
+          image-ref: flowtrack-demo-api
+          scanners: vuln
+          format: table
+          output: flowtrack-api-vulnerabilities.txt
+          severity: HIGH,CRITICAL
+          exit-code: '0'
+      - name: Scan the frontend and infrastructure images
+        shell: bash
+        run: |
+          set -euo pipefail
+          compose=(docker compose -f infrastructure/docker-compose.yml)
+          {
+            "${compose[@]}" -f infrastructure/compose.app.yml config --images
+            "${compose[@]}" -f infrastructure/compose.monitoring.yml config --images
+          } | sort -u | while IFS= read -r image; do
+            if [[ "$image" == flowtrack-demo-api ]]; then
+              continue
+            fi
+            echo "Scanning $image"
+            report="image-${image//[^a-zA-Z0-9_.-]/_}-vulnerabilities.txt"
+            trivy image --scanners vuln --severity HIGH,CRITICAL --no-progress --exit-code 0 --output "$report" "$image"
+          done
+      - name: Save scan reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vulnerability-reports
+          path: '*-vulnerabilities.txt'
+          retention-days: 7

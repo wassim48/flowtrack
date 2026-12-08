@@ -35,7 +35,7 @@
     "duplicateEmailsAllowed":  false,
     "resetPasswordAllowed":  false,
     "editUsernameAllowed":  false,
-    "bruteForceProtected":  false,
+    "bruteForceProtected":  true,
     "permanentLockout":  false,
     "maxTemporaryLockouts":  0,
     "bruteForceStrategy":  "MULTIPLE",
@@ -806,6 +806,7 @@
                         "publicClient":  true,
                         "frontchannelLogout":  true,
                         "protocol":  "openid-connect",
+                        "protocolMappers": [{"name":"flowtrack-api-audience","protocol":"openid-connect","protocolMapper":"oidc-audience-mapper","config":{"included.custom.audience":"flowtrack-api","id.token.claim":"false","access.token.claim":"true"}}],
                         "attributes":  {
                                            "client.introspection.response.allow.jwt.claim.enabled":  "false",
                                            "oauth2.device.authorization.grant.enabled":  "false",

@@ -2,6 +2,7 @@
   "realm": "flowtrack",
   "enabled": true,
   "registrationAllowed": false,
+  "bruteForceProtected": true,
   "clients": [
     {
       "clientId": "flowtrack-frontend",
@@ -13,6 +14,18 @@
       ],
       "webOrigins": [
         "${FLOWTRACK_DEMO_ORIGIN}"
+      ],
+      "protocolMappers": [
+        {
+          "name": "flowtrack-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "flowtrack-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
