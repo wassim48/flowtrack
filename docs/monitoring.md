@@ -23,6 +23,8 @@ Stop an existing API process before starting it with the profile. On Linux/macOS
 
 Open a project board and refresh it twice within a minute to generate cache miss and hit samples. Allow at least two scrapes for rate graphs. The pending outbox count includes new events and events waiting to retry. The oldest pending event gauge measures seconds since enqueue and reads zero when the queue is empty. Kafka retries change the next attempt time and preserve the original enqueue time. Compare the age, count and deferred-attempt graphs to distinguish a brief queue from a stalled publisher or broker problem.
 
+The dead-letter graph shows messages published to Kafka quarantine topics over five minutes. Each consumer group can quarantine the same event independently, so the metric counts confirmed publications. Use the source topic, partition, offset and group in the message headers when investigating. [Kafka event catalog](event-catalog.md)
+
 The monitoring UI ports bind to loopback. This setup uses HTTP for collection on the development machine and a local password file ignored by Git. A shared deployment needs its own network policy, protected dashboards, HTTPS or a private authenticated scrape network, and managed secrets.
 
 ## Alerts and first checks

@@ -2,7 +2,7 @@
   "uid": "flowtrack-overview",
   "title": "FlowTrack · API et événements",
   "schemaVersion": 39,
-  "version": 5,
+  "version": 6,
   "editable": false,
   "refresh": "15s",
   "time": {
@@ -296,6 +296,39 @@
             "uid": "flowtrack-prometheus"
           },
           "expr": "increase(flowtrack_outbox_publish_deferred_total{job=\"flowtrack\"}[5m])",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Événements Kafka mis en quarantaine",
+      "description": "Publications confirmées dans les topics .dlt sur cinq minutes, comptées par groupe de consommateurs.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "flowtrack-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowtrack-prometheus"
+          },
+          "expr": "increase(flowtrack_kafka_dead_letter_published_total{job=\"flowtrack\"}[5m])",
           "range": true
         }
       ]

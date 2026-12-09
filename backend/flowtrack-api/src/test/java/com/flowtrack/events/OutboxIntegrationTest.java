@@ -12,6 +12,8 @@ import com.flowtrack.issues.domain.IssueType;
 import com.flowtrack.projects.application.ProjectService;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.support.KafkaHeaders;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -29,7 +31,11 @@ import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.concurrent.TimeUnit;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.hamcrest.Matchers.containsString;
@@ -67,6 +73,7 @@ class OutboxIntegrationTest {
     @Autowired JdbcTemplate db;
     @Autowired TransactionTemplate tx;
     @Autowired OutboxPublisher publisher;
+    @Autowired KafkaTemplate<String, String> kafka;
     @Autowired MeterRegistry metrics;
     @Autowired ObjectMapper json;
     @Autowired MockMvc mvc;
@@ -116,6 +123,81 @@ class OutboxIntegrationTest {
                 inbox.page(UUID.fromString(bob.getSubject()), Long.MAX_VALUE).items().stream()
                         .map(com.flowtrack.notifications.NotificationInbox.Item::kind).toList());
         assertTrue(inbox.page(UUID.fromString(carol.getSubject()), Long.MAX_VALUE).items().isEmpty());
+    }
+
+    @Test
+    void quarantinesAnInvalidCommentEventAndProcessesTheNextRecord() throws Exception {
+        var recipient = testUser("dlt-recipient");
+        var project = projects.createProject("DLT", "Kafka recovery", null, recipient);
+        long authorId = users.getOrCreateUser(testUser("dlt-author")).getId();
+
+        // Inject a Kafka record directly to exercise the consumer error path.
+        String topic = "flowtrack.comment.events";
+        String key = project.getId().toString();
+        var invalid = kafka.send(topic, 0, key, "{").get(10, TimeUnit.SECONDS).getRecordMetadata();
+
+        var nextId = UUID.randomUUID();
+        var next = json.createObjectNode()
+                .put("eventId", nextId.toString())
+                .put("eventType", "COMMENT_MENTIONED")
+                .put("schemaVersion", 1)
+                .put("aggregateType", "COMMENT")
+                .put("aggregateId", "1")
+                .put("projectId", key)
+                .put("actorId", Long.toString(authorId))
+                .put("occurredAt", OffsetDateTime.now().toString());
+        next.putObject("data")
+                .put("issueId", 1)
+                .put("commentId", 1)
+                .put("issueKey", "DLT-1")
+                .put("recipientId", project.getCreatedBy().getId());
+        var valid = kafka.send(topic, invalid.partition(), key, next.toString())
+                .get(10, TimeUnit.SECONDS).getRecordMetadata();
+        assertEquals(invalid.offset() + 1, valid.offset());
+
+        var groups = new HashSet<String>();
+        try (var reader = new KafkaConsumer<String, String>(consumerSettings())) {
+            reader.subscribe(List.of(topic + ".dlt"));
+            long deadline = System.nanoTime() + Duration.ofSeconds(35).toNanos();
+            while (groups.size() < 2 && System.nanoTime() < deadline) {
+                for (var record : reader.poll(Duration.ofMillis(300))) {
+                    assertEquals("{", record.value());
+                    assertEquals(key, record.key());
+                    var headers = record.headers();
+                    assertEquals(topic, new String(headers.lastHeader(KafkaHeaders.DLT_ORIGINAL_TOPIC).value(),
+                            StandardCharsets.UTF_8));
+                    assertEquals(invalid.partition(), ByteBuffer.wrap(
+                            headers.lastHeader(KafkaHeaders.DLT_ORIGINAL_PARTITION).value()).getInt());
+                    assertEquals(invalid.offset(), ByteBuffer.wrap(
+                            headers.lastHeader(KafkaHeaders.DLT_ORIGINAL_OFFSET).value()).getLong());
+                    groups.add(new String(headers.lastHeader(KafkaHeaders.DLT_ORIGINAL_CONSUMER_GROUP).value(),
+                            StandardCharsets.UTF_8));
+                }
+            }
+        }
+        assertEquals(Set.of("flowtrack-activity-v1", "flowtrack-notifications-v1"), groups);
+
+        long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
+        while (System.nanoTime() < deadline && !commentWasProjected(nextId)) {
+            Thread.sleep(200);
+        }
+        assertTrue(commentWasProjected(nextId), "Both groups should process the valid record after quarantine");
+        expectMetric("flowtrack_kafka_dead_letter_published_total 2.0");
+    }
+
+    private boolean commentWasProjected(UUID eventId) {
+        return Boolean.TRUE.equals(db.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM issue_activity WHERE event_id = ?)
+                    AND EXISTS (SELECT 1 FROM notifications WHERE event_id = ?)
+                """, Boolean.class, eventId, eventId));
+    }
+
+    private static Map<String, Object> consumerSettings() {
+        return Map.of("bootstrap.servers", broker.getBootstrapServers(),
+                "group.id", "verify-" + UUID.randomUUID(),
+                "auto.offset.reset", "earliest",
+                "key.deserializer", StringDeserializer.class,
+                "value.deserializer", StringDeserializer.class);
     }
 
     private String latestStatusEvent(long projectId) {
@@ -180,9 +262,7 @@ class OutboxIntegrationTest {
         assertEquals(2,db.queryForObject("select count(*) from outbox_events where published_at is not null",Integer.class));
         expectMetric("flowtrack_outbox_pending 0.0");
         expectMetric("flowtrack_outbox_oldest_pending_seconds 0.0");
-        var props = Map.<String,Object>of("bootstrap.servers",broker.getBootstrapServers(),"group.id","verify-"+UUID.randomUUID(),
-                "auto.offset.reset","earliest","key.deserializer",StringDeserializer.class,"value.deserializer",StringDeserializer.class);
-        try (var reader = new KafkaConsumer<String,String>(props)) {
+        try (var reader = new KafkaConsumer<String, String>(consumerSettings())) {
             reader.subscribe(List.of(IssueEvents.TOPIC));
             var seen = new LinkedHashMap<String,String>();
             deadline=System.nanoTime()+Duration.ofSeconds(20).toNanos();
