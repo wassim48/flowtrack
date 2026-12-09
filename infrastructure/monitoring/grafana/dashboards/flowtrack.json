@@ -2,7 +2,7 @@
   "uid": "flowtrack-overview",
   "title": "FlowTrack · API et événements",
   "schemaVersion": 39,
-  "version": 4,
+  "version": 5,
   "editable": false,
   "refresh": "15s",
   "time": {
@@ -22,7 +22,7 @@
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 8,
+        "w": 6,
         "h": 4
       },
       "fieldConfig": {
@@ -74,9 +74,9 @@
         "uid": "flowtrack-prometheus"
       },
       "gridPos": {
-        "x": 8,
+        "x": 6,
         "y": 0,
-        "w": 8,
+        "w": 6,
         "h": 4
       },
       "fieldConfig": {
@@ -99,6 +99,40 @@
       ]
     },
     {
+      "id": 8,
+      "title": "Âge du plus ancien événement",
+      "description": "Temps écoulé depuis la mise en attente du plus ancien événement non publié. Affiche zéro quand la file est vide.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "flowtrack-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowtrack-prometheus"
+          },
+          "expr": "flowtrack_outbox_oldest_pending_seconds{job=\"flowtrack\"}",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
       "id": 3,
       "title": "Connexions Kanban en direct",
       "description": "Nombre de flux SSE ouverts sur l’API.",
@@ -108,9 +142,9 @@
         "uid": "flowtrack-prometheus"
       },
       "gridPos": {
-        "x": 16,
+        "x": 18,
         "y": 0,
-        "w": 8,
+        "w": 6,
         "h": 4
       },
       "fieldConfig": {

@@ -31,6 +31,13 @@ public class OutboxPublisher {
                 "SELECT count(*) FROM outbox_events WHERE published_at IS NULL", Long.class))
                 .description("Unpublished outbox events, including events waiting for a retry")
                 .register(metrics);
+        Gauge.builder("flowtrack.outbox.oldest.pending", db, jdbc -> jdbc.queryForObject("""
+                SELECT GREATEST(EXTRACT(EPOCH FROM (now() - min(enqueued_at))), 0)::double precision
+                FROM outbox_events WHERE published_at IS NULL
+                """, Double.class))
+                .baseUnit("seconds")
+                .description("Age of the oldest unpublished outbox event")
+                .register(metrics);
     }
 
     private record Pending(long seq, String id, String topic, String key, String json, String traceParent) {}

@@ -41,20 +41,18 @@ tests:
               severity: critical
             exp_annotations: *scrape_annotations
 
-  - name: recurring Kafka errors with a pending queue trigger then clear when drained
+  - name: an old pending event triggers without retry errors and clears when drained
     interval: 15s
     input_series:
       - series: 'up{job="flowtrack",instance="flowtrack:8080"}'
-        values: '1+0x24'
-      - series: 'flowtrack_outbox_pending{job="flowtrack",instance="flowtrack:8080"}'
-        values: '3+0x23 0'
-      - series: 'flowtrack_outbox_publish_deferred_total{job="flowtrack",instance="flowtrack:8080"}'
-        values: '0+1x24'
+        values: '1+0x8'
+      - series: 'flowtrack_outbox_oldest_pending_seconds{job="flowtrack",instance="flowtrack:8080"}'
+        values: '270 285 300 315 330 345 360 375 0'
     alert_rule_test:
-      - eval_time: 5m
+      - eval_time: 1m30s
         alertname: FlowTrackOutboxDeliveryDelayed
         exp_alerts: []
-      - eval_time: 5m15s
+      - eval_time: 1m45s
         alertname: FlowTrackOutboxDeliveryDelayed
         exp_alerts:
           - exp_labels:
@@ -62,39 +60,32 @@ tests:
               instance: flowtrack:8080
               severity: warning
             exp_annotations:
-              summary: "FlowTrack outbox has pending events and repeated delivery trouble"
-              description: "Check Kafka health and the API logs for deferred deliveries."
-      - eval_time: 6m
+              summary: "A FlowTrack outbox event has been pending for over five minutes"
+              description: "Check whether the outbox publisher is running, then check Kafka health and the API logs for deferred deliveries."
+      - eval_time: 2m
         alertname: FlowTrackOutboxDeliveryDelayed
         exp_alerts: []
 
-  - name: normal pending events without delivery failures stay quiet
+  - name: a brief backlog stays quiet
     interval: 15s
     input_series:
       - series: 'up{job="flowtrack",instance="flowtrack:8080"}'
         values: '1+0x24'
-      - series: 'flowtrack_outbox_pending{job="flowtrack",instance="flowtrack:8080"}'
-        values: '3+0x24'
-      - series: 'flowtrack_outbox_publish_deferred_total{job="flowtrack",instance="flowtrack:8080"}'
-        values: '5+0x24'
+      - series: 'flowtrack_outbox_oldest_pending_seconds{job="flowtrack",instance="flowtrack:8080"}'
+        values: '15+0x24'
     alert_rule_test:
       - eval_time: 6m
         alertname: FlowTrackOutboxDeliveryDelayed
         exp_alerts: []
 
-  - name: one deferred delivery does not trigger a sustained alert
+  - name: unavailable API is handled by the scrape alert
     interval: 15s
     input_series:
       - series: 'up{job="flowtrack",instance="flowtrack:8080"}'
-        values: '1+0x24'
-      - series: 'flowtrack_outbox_pending{job="flowtrack",instance="flowtrack:8080"}'
-        values: '3+0x24'
-      - series: 'flowtrack_outbox_publish_deferred_total{job="flowtrack",instance="flowtrack:8080"}'
-        values: '0 1+0x23'
+        values: '0+0x8'
+      - series: 'flowtrack_outbox_oldest_pending_seconds{job="flowtrack",instance="flowtrack:8080"}'
+        values: '360+15x8'
     alert_rule_test:
-      - eval_time: 5m
-        alertname: FlowTrackOutboxDeliveryDelayed
-        exp_alerts: []
-      - eval_time: 5m15s
+      - eval_time: 2m
         alertname: FlowTrackOutboxDeliveryDelayed
         exp_alerts: []

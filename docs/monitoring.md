@@ -21,7 +21,7 @@ Stop an existing API process before starting it with the profile. On Linux/macOS
 - [Grafana dashboard](http://localhost:3000/d/flowtrack-overview) opens as a local viewer.
 - [Prometheus targets](http://localhost:9090/targets) shows the FlowTrack scrape result.
 
-Open a project board and refresh it twice within a minute to generate cache miss and hit samples. Allow at least two scrapes for rate graphs. The pending outbox count includes new events and events waiting to retry. Compare it with the deferred-attempt graph to distinguish a brief queue from sustained delivery trouble. PostgreSQL is the source of truth for this gauge, so each scrape performs one count of unpublished rows.
+Open a project board and refresh it twice within a minute to generate cache miss and hit samples. Allow at least two scrapes for rate graphs. The pending outbox count includes new events and events waiting to retry. The oldest pending event gauge measures seconds since enqueue and reads zero when the queue is empty. Kafka retries change the next attempt time and preserve the original enqueue time. Compare the age, count and deferred-attempt graphs to distinguish a brief queue from a stalled publisher or broker problem.
 
 The monitoring UI ports bind to loopback. This setup uses HTTP for collection on the development machine and a local password file ignored by Git. A shared deployment needs its own network policy, protected dashboards, HTTPS or a private authenticated scrape network, and managed secrets.
 
@@ -32,7 +32,7 @@ Open [Prometheus Alerts](http://localhost:9090/alerts) directly or from the Graf
 | Alert | When it fires | What to check |
 | --- | --- | --- |
 | `FlowTrackScrapeUnavailable` | The scrape fails or the FlowTrack target is missing for 2 minutes. | Check [API health](http://localhost:8080/actuator/health) and the last scrape error in [Prometheus Targets](http://localhost:9090/targets). Verify the API profile and scrape credentials if the error is HTTP 401. |
-| `FlowTrackOutboxDeliveryDelayed` | The API remains reachable, the outbox stays nonempty, and deferred sends appear in each trailing 5-minute window for 5 minutes. | Check Kafka health in `docker compose ps` and look for `Kafka delivery deferred` in the API logs. After recovery, confirm the outbox drains and the alert clears. |
+| `FlowTrackOutboxDeliveryDelayed` | The API remains reachable and the oldest unpublished event is more than 5 minutes old for 1 continuous minute. | Check whether the outbox publisher is running, check Kafka health in `docker compose ps`, and look for `Kafka delivery deferred` in the API logs. After recovery, confirm the outbox drains and the alert clears. |
 
 Alertmanager groups alerts by alert name and job, then delivers both firing and resolved notifications to [the local Mailpit inbox](http://localhost:8025). The first notification waits 10 seconds for related alerts. Changes to an existing group are sent at 30-second intervals. Unchanged alerts repeat after four hours.
 
@@ -44,7 +44,7 @@ If an alert is firing and no message arrives, check Alertmanager and Mailpit log
 docker compose -f infrastructure/docker-compose.yml -f infrastructure/compose.monitoring.yml logs alertmanager mailpit
 ```
 
-The Monitoring CI workflow uses `promtool` for the scrape configuration and rule tests and `amtool` for the notification routing. The tests cover a missing target, a scrape failure and recovery, repeated delivery failures, and a healthy queue with pending work. From `infrastructure`, you can repeat the rule tests locally with the image defined by Compose:
+The Monitoring CI workflow uses `promtool` for the scrape configuration and rule tests and `amtool` for the notification routing. The tests cover a missing target, a scrape failure and recovery, an old event with no retry errors, recovery after the queue drains, and a healthy queue with pending work. From `infrastructure`, you can repeat the rule tests locally with the image defined by Compose:
 
 ```powershell
 $config = docker compose -f docker-compose.yml -f compose.monitoring.yml config --format json | ConvertFrom-Json

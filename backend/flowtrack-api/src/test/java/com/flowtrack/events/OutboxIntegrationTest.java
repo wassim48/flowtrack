@@ -1,5 +1,6 @@
 package com.flowtrack.events;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import tools.jackson.databind.ObjectMapper;
 import com.flowtrack.issues.api.dto.MoveIssueRequest;
 import com.flowtrack.issues.application.IssueService;
@@ -66,6 +67,7 @@ class OutboxIntegrationTest {
     @Autowired JdbcTemplate db;
     @Autowired TransactionTemplate tx;
     @Autowired OutboxPublisher publisher;
+    @Autowired MeterRegistry metrics;
     @Autowired ObjectMapper json;
     @Autowired MockMvc mvc;
 
@@ -157,10 +159,16 @@ class OutboxIntegrationTest {
         docker.pauseContainerCmd(broker.getContainerId()).exec();
         try {
             issues.createIssue(projectId,"Deliver",null,IssueType.TASK,null,userId,alice);
+            db.update("""
+                    UPDATE outbox_events SET enqueued_at = now() - interval '6 minutes'
+                    WHERE seq = (SELECT min(seq) FROM outbox_events WHERE project_id = ?)
+                    """, projectId);
             assertFalse(publisher.publishNext());
             assertEquals(2,db.queryForObject("select count(*) from outbox_events where published_at is null",Integer.class));
             expectMetric("flowtrack_outbox_pending 2.0");
             expectMetric("flowtrack_outbox_publish_deferred_total 1.0");
+            double oldestAge = metrics.get("flowtrack.outbox.oldest.pending").gauge().value();
+            assertTrue(oldestAge >= 360, "Deferring publication should preserve the original enqueue time");
         } finally {
             docker.unpauseContainerCmd(broker.getContainerId()).exec();
         }
@@ -171,6 +179,7 @@ class OutboxIntegrationTest {
         }
         assertEquals(2,db.queryForObject("select count(*) from outbox_events where published_at is not null",Integer.class));
         expectMetric("flowtrack_outbox_pending 0.0");
+        expectMetric("flowtrack_outbox_oldest_pending_seconds 0.0");
         var props = Map.<String,Object>of("bootstrap.servers",broker.getBootstrapServers(),"group.id","verify-"+UUID.randomUUID(),
                 "auto.offset.reset","earliest","key.deserializer",StringDeserializer.class,"value.deserializer",StringDeserializer.class);
         try (var reader = new KafkaConsumer<String,String>(props)) {

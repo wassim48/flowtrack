@@ -12,14 +12,12 @@ groups:
 
       - alert: FlowTrackOutboxDeliveryDelayed
         expr: |
-          (flowtrack_outbox_pending{job="flowtrack"} > 0)
-          and on (job, instance)
-          (increase(flowtrack_outbox_publish_deferred_total{job="flowtrack"}[5m]) > 0)
+          (flowtrack_outbox_oldest_pending_seconds{job="flowtrack"} > 300)
           and on (job, instance)
           (up{job="flowtrack"} == 1)
-        for: 5m
+        for: 1m
         labels:
           severity: warning
         annotations:
-          summary: "FlowTrack outbox has pending events and repeated delivery trouble"
-          description: "Check Kafka health and the API logs for deferred deliveries."
+          summary: "A FlowTrack outbox event has been pending for over five minutes"
+          description: "Check whether the outbox publisher is running, then check Kafka health and the API logs for deferred deliveries."
