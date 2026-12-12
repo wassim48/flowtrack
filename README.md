@@ -4,9 +4,15 @@
 [![Frontend and browser CI](https://github.com/wassim48/flowtrack/actions/workflows/frontend.yml/badge.svg?branch=main)](https://github.com/wassim48/flowtrack/actions/workflows/frontend.yml)
 [![Monitoring CI](https://github.com/wassim48/flowtrack/actions/workflows/monitoring.yml/badge.svg?branch=main)](https://github.com/wassim48/flowtrack/actions/workflows/monitoring.yml)
 
-FlowTrack is a full-stack issue tracker for teams that organize work in projects, Kanban boards, and sprints. In the local demo, Alice assigns a ticket to Bob, Bob receives a notification and moves it, and Alice's board updates without a reload.
+FlowTrack is a full-stack issue tracker for teams that organize work in projects, Kanban boards, and sprints.
 
-[Run the demo](#run-the-docker-demo) · [See the Kanban board](#demo-preview) · [Explore the architecture](#architecture)
+[Run it locally](#run-the-docker-demo) · [Explore the architecture](#architecture)
+
+## Live demo
+
+[Watch the full demo (1:28, English captions)](docs/images/flowtrack-live-demo.mp4) · [Read the walkthrough](docs/demo.md#video-walkthrough) · [Inspect the Kafka recovery test](backend/flowtrack-api/src/test/java/com/flowtrack/events/OutboxIntegrationTest.java)
+
+![Bob moves a ticket to In progress and the open Kanban board updates for Alice](docs/images/flowtrack-live-preview.gif)
 
 ## What to review
 

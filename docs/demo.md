@@ -1,5 +1,21 @@
 # Packaged local demo
 
+## Video walkthrough
+
+[Watch the 88-second demo](images/flowtrack-live-demo.mp4). The recording uses synthetic tickets and separate Alice and Bob sessions.
+
+| Time | What happens |
+| --- | --- |
+| 0:00 | Alice opens the project board. |
+| 0:09 | Alice assigns an existing ticket to Bob. |
+| 0:31 | Bob opens his notification inbox and sees the assignment. |
+| 0:48 | Bob moves the ticket from À faire (To do) to En cours (In progress). Alice's open board updates without a reload. |
+| 1:11 | Alice opens the activity history and sees who assigned and moved the ticket. |
+
+The integration test pauses Kafka while FlowTrack creates and assigns a ticket. The outbox holds both events until Kafka recovers. The test checks that their original IDs reach the broker and that replaying the assignment leaves one inbox item and one assignment history entry. [Kafka recovery test](../backend/flowtrack-api/src/test/java/com/flowtrack/events/OutboxIntegrationTest.java)
+
+## Run it locally
+
 From the repository root, with Docker running and Docker Compose 2.24.4 or newer:
 
 ```sh
