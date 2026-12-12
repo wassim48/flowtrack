@@ -51,7 +51,10 @@ services:
       retries: 10
 
   postgres:
-    image: postgres:16-alpine
+    image: flowtrack-local/postgres:16-alpine
+    build:
+      context: ./images
+      target: postgres
     container_name: flowtrack-postgres
     environment:
       POSTGRES_USER: flowtrack

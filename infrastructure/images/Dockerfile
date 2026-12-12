@@ -13,3 +13,11 @@ FROM grafana/grafana:13.3.2 AS grafana
 USER root
 RUN apk upgrade --no-cache
 USER 472
+
+FROM postgres:16-alpine AS postgres
+# The upstream entrypoint calls gosu only to switch to the postgres user.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache su-exec \
+    && test -x /sbin/su-exec \
+    && rm /usr/local/bin/gosu \
+    && ln -s /sbin/su-exec /usr/local/bin/gosu

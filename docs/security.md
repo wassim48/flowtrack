@@ -19,6 +19,8 @@ For a shared environment, use TLS, production Keycloak with an explicit hostname
 
 Security CI runs a redacted Gitleaks scan against the Git history. Frontend CI runs the npm advisory audit. The container security workflow scans the packaged application and supporting images with Trivy, including the Java libraries in the API image. Its reports list known high and critical advisories by image. The image scan publishes findings for remediation while the frontend audit fails on high or critical npm findings. Review the image reports and the applicability of each finding before deploying.
 
+The PostgreSQL Compose image uses Alpine's native su-exec package for the entrypoint's privilege drop. This removes the upstream Go gosu binary flagged by the image scan. The separate monitoring and identity images can still have upstream findings, which remain visible in the scan reports.
+
 ## Spring Framework migration
 
 Spring Boot 4.2.0 brings Spring Framework 7.1.0. On 2026-12-08, OSV reported zero advisory matches for the 155 resolved Maven runtime dependencies, including the packages previously affected by CVE-2026-59281, CVE-2026-47890 and CVE-2026-47884. Keep the scheduled scans enabled as advisory coverage changes.
