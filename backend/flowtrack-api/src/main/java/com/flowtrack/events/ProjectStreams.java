@@ -4,12 +4,14 @@ import tools.jackson.databind.ObjectMapper;
 import com.flowtrack.projects.persistence.ProjectRepository;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.io.IOException;
 import java.time.Duration;
@@ -20,6 +22,10 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @RestController
 public class ProjectStreams {
+    static final int MAX_STREAMS_PER_USER = 8;
+    static final int MAX_STREAMS_PER_INSTANCE = 256;
+
+    private final Object registrationLock = new Object();
     private record Subscription(long project, UUID user, Instant expires, SseEmitter emitter) {}
     private final Set<Subscription> clients = ConcurrentHashMap.newKeySet();
     private final ProjectRepository projects;
@@ -43,7 +49,13 @@ public class ProjectStreams {
         if (lifetime <= 0) throw new AccessDeniedException("Expired session");
         var emitter = new SseEmitter(lifetime);
         var sub = new Subscription(project,user,expires,emitter);
-        clients.add(sub);
+        synchronized (registrationLock) {
+            if (clients.size() >= MAX_STREAMS_PER_INSTANCE
+                    || clients.stream().filter(client -> client.user().equals(user)).count() >= MAX_STREAMS_PER_USER) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Too many live board connections");
+            }
+            clients.add(sub);
+        }
         emitter.onCompletion(() -> clients.remove(sub));
         emitter.onTimeout(() -> { clients.remove(sub); emitter.complete(); });
         emitter.onError(error -> clients.remove(sub));

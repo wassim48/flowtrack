@@ -4,6 +4,8 @@ The development API, PostgreSQL, Keycloak, Redis and Kafka bind to loopback. The
 
 The API requires a signed access token from the configured Keycloak issuer with `flowtrack-api` in its audience. The frontend obtains that audience from the `flowtrack-api-audience` mapper. OpenAPI and Swagger are disabled by default. To inspect them on the loopback development API, start it with `FLOWTRACK_SWAGGER_ENABLED=true`. The packaged web origin sets a Content Security Policy that allows resources from the same origin and blocks framing.
 
+Live board streams require project membership. Each API instance accepts up to eight streams per authenticated subject and 256 in total. The API returns HTTP 429 when either limit is reached. Streams expire after at most one minute and the browser reconnects.
+
 ## Upgrade an existing local realm
 
 1. Pause writers and [back up the application and identity databases](recovery.md).
@@ -15,7 +17,7 @@ For a shared environment, use TLS, production Keycloak with an explicit hostname
 
 ## Automated checks
 
-Frontend CI runs the npm advisory audit. The container security workflow scans the packaged application and supporting images with Trivy, including the Java libraries in the API image. Its reports list known high and critical advisories by image. The image scan publishes findings for remediation while the frontend audit fails on high or critical npm findings. Review the image reports and the applicability of each finding before deploying.
+Security CI runs a redacted Gitleaks scan against the Git history. Frontend CI runs the npm advisory audit. The container security workflow scans the packaged application and supporting images with Trivy, including the Java libraries in the API image. Its reports list known high and critical advisories by image. The image scan publishes findings for remediation while the frontend audit fails on high or critical npm findings. Review the image reports and the applicability of each finding before deploying.
 
 ## Spring Framework migration
 
