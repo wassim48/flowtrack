@@ -15,9 +15,12 @@ RUN apk upgrade --no-cache
 USER 472
 
 FROM postgres:16-alpine AS postgres
-# The upstream entrypoint calls gosu only to switch to the postgres user.
+# Use Alpine’s privilege-drop helper directly and remove the redundant Go binary.
 RUN apk upgrade --no-cache \
     && apk add --no-cache su-exec \
     && test -x /sbin/su-exec \
-    && rm /usr/local/bin/gosu \
-    && ln -s /sbin/su-exec /usr/local/bin/gosu
+    && sed -i 's|exec gosu postgres|exec /sbin/su-exec postgres|' \
+        /usr/local/bin/docker-entrypoint.sh \
+        /usr/local/bin/docker-ensure-initdb.sh \
+        /usr/local/bin/docker-enforce-initdb.sh \
+    && rm /usr/local/bin/gosu /usr/local/bin/su-exec
