@@ -19,7 +19,8 @@ FlowTrack is a full-stack issue tracker for teams that organize work in projects
 | Scenario | What the test verifies |
 | --- | --- |
 | Kafka is temporarily unavailable | The ticket and its outbox events commit while the broker is paused. After Kafka recovers, the original event IDs reach the broker and replay leaves the inbox and activity history free of duplicates. [Outbox integration test](backend/flowtrack-api/src/test/java/com/flowtrack/events/OutboxIntegrationTest.java) |
-| A viewer calls the API directly or a client sends a stale update | The API denies the viewer's write and returns HTTP 409 for a stale ticket version. [Issue API integration tests](backend/flowtrack-api/src/test/java/com/flowtrack/issues/IssueControllerIntegrationTest.java) |
+| A viewer calls the write API directly | The API denies the viewer's write. [Issue API integration tests](backend/flowtrack-api/src/test/java/com/flowtrack/issues/IssueControllerIntegrationTest.java) |
+| Alice and Bob edit the same ticket | The API returns HTTP 409 for the stale version. The editor keeps the draft, merges independent changes and asks which value to keep for fields they both changed. [Browser test](frontend/e2e/assignment.e2e.ts) |
 | Alice and Bob work from separate browser sessions | Playwright exercises the packaged app, including assignment email delivery to Mailpit, live board updates, sprint planning and access revocation. [Browser test](frontend/e2e/assignment.e2e.ts) |
 
 ## Run the Docker demo

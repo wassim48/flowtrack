@@ -52,7 +52,7 @@ npm run test:e2e
 
 The runner generates temporary Alice, Bob and Carol accounts and starts isolated containers on ports 25432, 29092 and 18081, with an API on 18080 and a frontend on 15173. It removes its own containers and temporary realm after the run. Existing application projects and accounts are not used.
 
-The scenario checks project isolation, ticket planning fields and labels, assignment, comments/history, Kanban transitions and live refresh, filters, sprint lifecycle, and membership changes with open sessions. It includes viewer restrictions and access revocation.
+The scenario checks project isolation, ticket planning fields and labels, assignment, comments/history, Kanban transitions and live refresh, filters, sprint lifecycle, and membership changes with open sessions. It includes viewer restrictions and access revocation. Alice and Bob also edit the same ticket from separate sessions. The test verifies the HTTP 409 response, draft recovery, an explicit choice for the conflicting description and a successful save that preserves their independent changes.
 
 Set `CI=true` to produce `playwright-report/index.html` and `test-results/results.xml`. Traces and screenshots are retained on failure. Reports can contain synthetic ticket content and browser diagnostics; they are ignored by Git and have limited artifact retention in CI.
 

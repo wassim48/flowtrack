@@ -1,4 +1,4 @@
-import {useEffect, useState, useRef} from 'react'
+import {useEffect, useId, useState, useRef, type ChangeEvent} from 'react'
 import {createRoot} from 'react-dom/client'
 import {api, auth, ApiError} from './api'
 import {columns, labels, transition, type Board, type Ticket, type Status} from './board'
@@ -9,6 +9,7 @@ import {watchBoard} from './watchBoard'
 import {BoardFilters,matchesFilters,emptyFilters,type Filters} from './BoardFilters'
 import {Sprints} from './Sprints'
 import {Members} from './Members'
+import {getTicketDraft, rebaseTicketDraft, splitTicketLabels, ticketFieldLabels, type FieldConflict, type TicketDraft, type TicketField} from './ticketDraft'
 import './style.css'
 
 type Project = {id:number; name:string; projectKey:string}
@@ -119,9 +120,14 @@ function ProjectBoard({project,onLostAccess}:{project:Project;onLostAccess:(id:n
     {editing && <TicketEditor key={editing.issueNumber} ticket={editing} members={members} writable={writable} projectId={project.id} close={()=>setEditing(null)} saved={(result,updated)=>{
       // A board read started before the save must not restore the old ticket.
       boardRequest.current?.abort()
-      setBoard(current=>current && Object.fromEntries(columns.map(status=>[status,
-        current[status].flatMap(ticket=>ticket.issueNumber!==editing.issueNumber ? [ticket] : updated ? [updated] : [])
-      ])) as Board|null)
+      setBoard(current => current && Object.fromEntries(columns.map(status => {
+        const remaining = current[status].filter(ticket => ticket.issueNumber !== editing.issueNumber)
+        if (updated?.status === status) {
+          remaining.push(updated)
+          remaining.sort((a, b) => b.issueNumber - a.issueNumber)
+        }
+        return [status, remaining]
+      })) as Board | null)
       setFeedback(editing.issueKey+" "+result);setEditing(null);reload(r=>r+1)
     }}/>}</main>
 }
@@ -133,51 +139,170 @@ function HistoryDialog({projectId,ticket,close}:{projectId:number;ticket:Ticket;
     <Activity projectId={projectId} number={ticket.issueNumber}/>
   </dialog>
 }
-function TicketFields({ticket,members}:{ticket?:Ticket;members:Member[]}) {
+function TicketFields({draft, change, members}:{
+  draft?: TicketDraft
+  change?: (name: TicketField, value: string) => void
+  members: Member[]
+}) {
+  const labelHelp = useId()
+  const assignees = members.filter(member => member.role !== 'VIEWER')
+
+  function field(name: TicketField) {
+    return {
+      name,
+      value: draft?.[name],
+      onChange: change && ((event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+        change(name, event.target.value)
+      }),
+    }
+  }
+
   return <>
-    <label>Titre<input name="title" defaultValue={ticket?.title} required maxLength={255}/></label>
-    <label>Description<textarea name="description" rows={5} defaultValue={ticket?.description || ''}/></label>
-    {!ticket && <label>Type<select name="issueType" defaultValue="TASK">{Object.entries(types).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>}
-    <label>Responsable<select name="assignee" defaultValue={ticket?.assigneeId || ''}><option value="">Non assigné</option>{members.filter(m=>m.role!=='VIEWER').map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
-    <label>Étiquettes<input name="labels" defaultValue={ticket?.labels?.join(', ') || ''} placeholder="backend, sécurité" aria-describedby="label-help"/></label>
-    <small id="label-help">Séparez les étiquettes par une virgule. Maximum 10, de 40 caractères chacune.</small>
-    <label>Échéance<input type="date" name="dueDate" defaultValue={ticket?.dueDate || ''}/></label>
-    <label>Points d’effort<input type="number" name="storyPoints" min={0} max={1000} step={1} defaultValue={ticket?.storyPoints ?? ''}/></label>
-    <label>Priorité<select name="priority" defaultValue={ticket?.priority || 'MEDIUM'}>{Object.entries(priorities).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+    <label>{ticketFieldLabels.title}<input {...field('title')} required maxLength={255}/></label>
+    <label>{ticketFieldLabels.description}<textarea {...field('description')} rows={5}/></label>
+    {!draft && <label>Type<select name="issueType" defaultValue="TASK">{Object.entries(types).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>}
+    <label>{ticketFieldLabels.assignee}<select {...field('assignee')}>
+      <option value="">Non assigné</option>
+      {assignees.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
+      {draft?.assignee && !assignees.some(member => String(member.id) === draft.assignee) &&
+        <option value={draft.assignee} disabled>Responsable indisponible</option>}
+    </select></label>
+    <label>{ticketFieldLabels.labels}<input {...field('labels')} placeholder="backend, sécurité" aria-describedby={labelHelp}/></label>
+    <small id={labelHelp}>Séparez les étiquettes par une virgule. Maximum 10, de 40 caractères chacune.</small>
+    <label>{ticketFieldLabels.dueDate}<input {...field('dueDate')} type="date"/></label>
+    <label>{ticketFieldLabels.storyPoints}<input {...field('storyPoints')} type="number" min={0} max={1000} step={1}/></label>
+    <label>{ticketFieldLabels.priority}<select {...field('priority')} defaultValue={draft ? undefined : 'MEDIUM'}>
+      {Object.entries(priorities).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+    </select></label>
   </>
 }
-function TicketEditor({ticket,projectId,close,saved,members,writable}:{members:Member[];writable:boolean;ticket:Ticket;projectId:number;close:()=>void;saved:(result:string,updated?:Ticket)=>void}) {
-  const [error,setError]=useState('')
-  const [busy,setBusy]=useState(false)
-  const ref=useRef<HTMLDialogElement>(null)
-  useEffect(()=>{const dialog=ref.current!;dialog.showModal();return ()=>dialog.close()},[])
-  return <dialog ref={ref} onCancel={event=>{event.preventDefault();if(!busy)close()}}>
-    <form className="create" onSubmit={async event=>{
+
+function showField(field: TicketField, value: string, members: Member[]) {
+  if (field === 'assignee') return value ? members.find(member => String(member.id) === value)?.name ?? 'Responsable indisponible' : 'Non assigné'
+  if (field === 'priority') return priorities[value] ?? value
+  return value || 'Vide'
+}
+
+function TicketEditor({ticket, projectId, close, saved, members, writable}:{
+  members: Member[]
+  writable: boolean
+  ticket: Ticket
+  projectId: number
+  close: () => void
+  saved: (result: string, updated?: Ticket) => void
+}) {
+  const [{base, draft, conflicts}, setEditor] = useState(() => ({
+    base: ticket,
+    draft: getTicketDraft(ticket),
+    conflicts: [] as FieldConflict[],
+  }))
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const ref = useRef<HTMLDialogElement>(null)
+  const reviewRef = useRef<HTMLDivElement>(null)
+  const path = '/projects/' + projectId + '/issues/' + ticket.issueNumber
+
+  useEffect(() => {
+    const dialog = ref.current!
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+  useEffect(() => {
+    if (base.version !== ticket.version) reviewRef.current?.focus()
+  }, [base.version, ticket.version, conflicts.length])
+
+  function chooseValue(field: TicketField, value: string) {
+    setEditor(current => ({
+      ...current,
+      draft: {...current.draft, [field]: value},
+      conflicts: current.conflicts.filter(conflict => conflict.field !== field),
+    }))
+  }
+
+  return <dialog ref={ref} aria-label={ticket.issueKey} onCancel={event => {event.preventDefault(); if (!busy) close()}}>
+    <form className="create" onSubmit={async event => {
       event.preventDefault()
-      if(busy)return
-      const data=new FormData(event.currentTarget)
-      const title=String(data.get('title')).trim()
-      if(!title){setError('Saisissez un titre.');return}
-      setBusy(true);setError('')
+      if (busy || !writable || conflicts.length) return
+      const title = draft.title.trim()
+      if (!title) {setError('Saisissez un titre.'); return}
+      const assignmentChanged = draft.assignee !== String(base.assigneeId ?? '')
+      if (assignmentChanged && draft.assignee && !members.some(member => String(member.id) === draft.assignee && member.role !== 'VIEWER')) {
+        setError('Choisissez un responsable disponible ou « Non assigné ».')
+        return
+      }
+      setBusy(true)
+      setError('')
       try {
-        const updated=await api<Ticket>('/projects/'+projectId+'/issues/'+ticket.issueNumber,{method:'PATCH',body:JSON.stringify({title,labels:String(data.get('labels') || '').split(',').map(s=>s.trim()).filter(Boolean),description:data.get('description'),priority:data.get('priority'),assignment:{userId:Number(data.get('assignee'))||null},planning:{dueDate:data.get('dueDate') || null,storyPoints:data.get('storyPoints')===''?null:Number(data.get('storyPoints'))},expectedVersion:ticket.version})})
-        saved('mis à jour.',updated)
-      } catch(e){setError(e instanceof ApiError && e.status===409 ? 'Le ticket a changé. Copiez vos modifications, fermez la fiche et actualisez le tableau.' : message(e))}
-      finally{setBusy(false)}
+        const updated = await api<Ticket>(path, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            title,
+            labels: splitTicketLabels(draft.labels),
+            description: draft.description,
+            priority: draft.priority,
+            assignment: assignmentChanged ? {userId: Number(draft.assignee) || null} : undefined,
+            planning: {
+              dueDate: draft.dueDate || null,
+              storyPoints: draft.storyPoints === '' ? null : Number(draft.storyPoints),
+            },
+            expectedVersion: base.version,
+          }),
+        })
+        saved('mis à jour.', updated)
+      } catch (e) {
+        if (!(e instanceof ApiError && e.status === 409)) {
+          setError(message(e))
+          return
+        }
+        try {
+          const latest = await api<Ticket>(path, {cache: 'no-store'})
+          setEditor({base: latest, ...rebaseTicketDraft(getTicketDraft(base), draft, getTicketDraft(latest))})
+        } catch (loadError) {
+          setError(loadError instanceof ApiError && loadError.status === 404
+            ? 'Ce ticket a été supprimé. Vous pouvez copier votre brouillon.'
+            : 'La version actuelle est inaccessible. Votre brouillon est conservé. Réessayez d’enregistrer.')
+        }
+      } finally {
+        setBusy(false)
+      }
     }}>
-      <h2>{ticket.issueKey}</h2><p>{types[ticket.issueType]} · {labels[ticket.status]}</p>
-      <fieldset disabled={!writable} className="ticket-editor-fields"><TicketFields ticket={ticket} members={members}/></fieldset>
+      <h2>{ticket.issueKey}</h2><p>{types[base.issueType]} · {labels[base.status]}</p>
+      {base.version !== ticket.version && <div ref={reviewRef} tabIndex={-1} className="notice ticket-review">
+        {conflicts.length ? <>
+          <p role="alert">Plusieurs personnes ont modifié ce ticket. Choisissez une valeur pour chaque champ en conflit.</p>
+          {conflicts.map(({field, current}) => <fieldset className="ticket-conflict" key={field}>
+            <legend>{ticketFieldLabels[field]}</legend>
+            <div className="ticket-conflict-values">
+              <div>
+                <strong>Valeur actuelle</strong>
+                <p>{showField(field, current, members)}</p>
+                <button type="button" disabled={!writable} onClick={() => chooseValue(field, current)}>Garder cette valeur</button>
+              </div>
+              <div>
+                <strong>Votre brouillon</strong>
+                <p>{showField(field, draft[field], members)}</p>
+                <button type="button" disabled={!writable} onClick={() => chooseValue(field, draft[field])}>Garder mon brouillon</button>
+              </div>
+            </div>
+          </fieldset>)}
+        </> : <p role="status">La fiche a été actualisée. Vérifiez votre brouillon avant d’enregistrer.</p>}
+      </div>}
+      <fieldset disabled={!writable || busy || !!conflicts.length} className="ticket-editor-fields">
+        <TicketFields draft={draft} members={members} change={(name, value) => {
+          setEditor(current => ({...current, draft: {...current.draft, [name]: value}}))
+        }}/>
+      </fieldset>
       {error && <p role="alert">{error}</p>}
-      {members.some(m=>m.currentUser && m.role==='PROJECT_ADMIN') && <button type="button" disabled={busy} onClick={async ()=>{
+      {members.some(m=>m.currentUser && m.role==='PROJECT_ADMIN') && <button type="button" disabled={busy || !!conflicts.length} onClick={async ()=>{
         if (!window.confirm('Supprimer définitivement le ticket '+ticket.issueKey+' ?')) return
         setBusy(true);setError('')
         try {
-          await api<void>('/projects/'+projectId+'/issues/'+ticket.issueNumber+'?expectedVersion='+ticket.version,{method:'DELETE'})
+          await api<void>(path+'?expectedVersion='+base.version,{method:'DELETE'})
           saved('supprimé.')
         } catch(e) {setError(e instanceof ApiError && e.status===409 ? 'Ce ticket a changé. Fermez la fiche et actualisez avant de le supprimer.' : message(e))}
         finally {setBusy(false)}
       }}>Supprimer le ticket</button>}
-      {writable && <button disabled={busy}>Enregistrer</button>}<button type="button" disabled={busy} onClick={close}>Fermer</button>
+      {writable && <button disabled={busy || !!conflicts.length}>Enregistrer</button>}<button type="button" disabled={busy} onClick={close}>Fermer</button>
     </form>
     <Comments projectId={projectId} number={ticket.issueNumber} writable={writable}/>
     <Activity projectId={projectId} number={ticket.issueNumber}/>
@@ -221,7 +346,7 @@ function NewTicket({projectId,onCreated,members}:{members:Member[];projectId:num
     if (!title) {setError('Saisissez un titre.');return}
     setBusy(true);setError('')
     try {
-      const created = await api<Ticket>('/projects/'+projectId+'/issues',{method:'POST',body:JSON.stringify({title,labels:String(data.get('labels') || '').split(',').map(s=>s.trim()).filter(Boolean),dueDate:data.get('dueDate') || null,storyPoints:data.get('storyPoints')===''?null:Number(data.get('storyPoints')),assigneeId:Number(data.get('assignee')) || null,issueType:data.get('issueType'),description:data.get('description'),priority:data.get('priority')})})
+      const created = await api<Ticket>('/projects/'+projectId+'/issues',{method:'POST',body:JSON.stringify({title,labels:splitTicketLabels(String(data.get('labels') || '')),dueDate:data.get('dueDate') || null,storyPoints:data.get('storyPoints')===''?null:Number(data.get('storyPoints')),assigneeId:Number(data.get('assignee')) || null,issueType:data.get('issueType'),description:data.get('description'),priority:data.get('priority')})})
       form.reset();const panel = form.closest('details'); if (panel) {panel.open=false;panel.querySelector('summary')?.focus()} onCreated(created.issueKey)
     } catch(e) {setError(message(e))} finally {setBusy(false)}
   }}><TicketFields members={members}/>

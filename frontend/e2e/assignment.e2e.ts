@@ -1,4 +1,4 @@
-import {test,expect,type Page} from '@playwright/test'
+import {test,expect,type Page,type Response} from '@playwright/test'
 import {randomBytes} from 'node:crypto'
 
 async function login(page:Page, username:string) {
@@ -119,8 +119,42 @@ test('Alice assigne un ticket à Bob, qui le déplace en cours',async ({browser,
     await history.getByRole('button',{name:'Fermer'}).click()
     await bob.getByRole('button',{name:'Vérifier la connexion'}).click()
     await expect(bob.getByText('@bob Peux-tu vérifier la connexion ?', {exact:true})).toBeVisible()
-    await bob.getByRole('button',{name:'Fermer',exact:true}).click()
+    const bobEditor = bob.getByRole('dialog', {name: 'TEST-1'})
+    await alice.getByRole('button', {name: 'Vérifier la connexion', exact: true}).click()
+    const aliceEditor = alice.getByRole('dialog', {name: 'TEST-1'})
+
+    await aliceEditor.getByLabel('Description').fill('Brouillon Alice')
+    await aliceEditor.getByLabel('Points d’effort').fill('7')
+    await bobEditor.getByLabel('Description').fill('Version enregistrée par Bob')
+    await bobEditor.getByLabel('Priorité').selectOption('HIGH')
+    await bobEditor.getByRole('button', {name: 'Enregistrer', exact: true}).click()
+    await expect(bobEditor).toBeHidden()
+
+    const issuePatch = (response: Response) =>
+      response.request().method() === 'PATCH' && /\/api\/projects\/\d+\/issues\/1$/.test(response.url())
+    const staleUpdate = alice.waitForResponse(issuePatch)
+    const saveDraft = aliceEditor.getByRole('button', {name: 'Enregistrer', exact: true})
+    await saveDraft.click()
+    expect((await staleUpdate).status()).toBe(409)
+
+    const conflict = aliceEditor.getByRole('group', {name: 'Description'})
+    await expect(conflict.getByText('Version enregistrée par Bob', {exact: true})).toBeVisible()
+    await expect(conflict.getByText('Brouillon Alice', {exact: true})).toBeVisible()
+    await expect(saveDraft).toBeDisabled()
+    await conflict.getByRole('button', {name: 'Garder mon brouillon'}).click()
+    await expect(aliceEditor.getByLabel('Description')).toHaveValue('Brouillon Alice')
+    await expect(aliceEditor.getByLabel('Points d’effort')).toHaveValue('7')
+    await expect(aliceEditor.getByLabel('Priorité')).toHaveValue('HIGH')
+
+    const mergedUpdate = alice.waitForResponse(issuePatch)
+    await saveDraft.click()
+    const savedTicket = await mergedUpdate
+    expect(savedTicket.status()).toBe(200)
+    expect(await savedTicket.json()).toMatchObject({description: 'Brouillon Alice', storyPoints: 7, priority: 'HIGH'})
+    await expect(aliceEditor).toBeHidden()
+
     const moving=bob.locator('[data-status="TODO"] article').filter({hasText:'TEST-1'})
+    await expect(moving).toContainText('7 points')
     await moving.dragTo(bob.locator('[data-status="DONE"]'))
     await expect(bob.locator('[data-status="TODO"] article')).toContainText('TEST-1')
     await expect(bob.locator('[data-status="DONE"] article')).toHaveCount(0)

@@ -13,3 +13,33 @@ body{background:#faf9f5;color:#26302d}nav{background:white;color:#283630;border-
 
 .comment-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ticket-editor-fields { border: 0; padding: 0; display: grid; gap: 12px; }
+.ticket-review {
+  display: grid;
+  gap: 12px;
+}
+.ticket-conflict {
+  min-width: 0;
+  margin: 0;
+  border: 1px solid #c5cec4;
+  border-radius: 7px;
+  background: #fff;
+  padding: 10px;
+}
+.ticket-conflict legend { font-weight: 600; }
+.ticket-conflict-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 12px;
+}
+.ticket-conflict-values > div {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 6px;
+  min-width: 0;
+}
+.ticket-conflict-values p {
+  max-height: 11rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
