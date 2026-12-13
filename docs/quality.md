@@ -54,6 +54,8 @@ The runner generates temporary Alice, Bob and Carol accounts and starts isolated
 
 The scenario checks project isolation, ticket planning fields and labels, assignment, comments/history, Kanban transitions and live refresh, filters, sprint lifecycle, and membership changes with open sessions. It includes viewer restrictions and access revocation. Alice and Bob also edit the same ticket from separate sessions. The test verifies the HTTP 409 response, draft recovery, an explicit choice for the conflicting description and a successful save that preserves their independent changes.
 
+The browser opens the Reports view after completing a ticket and closing a sprint. The API integration test checks project membership, empty reports, a cycle average from measured tickets, and completion counts preserved at sprint closure.
+
 Set `CI=true` to produce `playwright-report/index.html` and `test-results/results.xml`. Traces and screenshots are retained on failure. Reports can contain synthetic ticket content and browser diagnostics; they are ignored by Git and have limited artifact retention in CI.
 
 GitHub Actions runs the same scenario against the packaged stack with `npm run test:e2e:packaged` in Chromium on Linux. See the [demo guide](demo.md) to run that variant locally.

@@ -43,3 +43,36 @@ body{background:#faf9f5;color:#26302d}nav{background:white;color:#283630;border-
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+.reports-panel { max-width: 960px; }
+.reports-panel header { margin-bottom: 16px; }
+.reports-panel h2 { margin: 0; }
+.report-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.report-summary > div {
+  padding: 14px 16px;
+  background: #fff;
+  border: 1px solid #d5dcd2;
+  border-radius: 8px;
+}
+.report-summary dd {
+  margin: 3px 0 0;
+  font-size: 1.55rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.report-basis { color: #516356; margin: 8px 0 24px; }
+.report-table { overflow-x: auto; }
+.report-table table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+  text-align: left;
+}
+.report-table :is(th, td) { border-bottom: 1px solid #d5dcd2; padding: 10px 12px; }
+.report-table thead { background: #e9ede6; }
+.report-ratio { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.report-ratio progress { width: clamp(42px, 10vw, 100px); accent-color: #338368; }

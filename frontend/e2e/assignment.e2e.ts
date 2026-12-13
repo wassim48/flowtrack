@@ -248,6 +248,20 @@ test('Alice assigne un ticket à Bob, qui le déplace en cours',async ({browser,
     await expect(bob.getByText('alice a terminé ce ticket.', {exact: true})).toBeVisible()
     await bobInbox.click()
 
+    await alice.getByRole('button', {name: 'Rapports', exact: true}).click()
+    const reports = alice.getByRole('region', {name: 'Rapports'})
+    await expect(reports.getByText('Tickets du projet', {exact: true}).locator('..').locator('dd')).toHaveText('2')
+    await expect(reports.getByText('Tickets terminés', {exact: true}).locator('..').locator('dd')).toHaveText('1')
+    const closedSprint = reports.getByRole('row').filter({hasText: 'Sprint connexion'})
+    await expect(closedSprint.getByRole('cell', {name: '0 / 1', exact: true})).toBeVisible()
+    await expect(closedSprint.getByRole('progressbar')).toHaveAttribute('value', '0')
+    await expect(async () => {
+      await reports.getByRole('button', {name: 'Actualiser les rapports'}).click()
+      await expect(reports.getByText('Mesuré de « En cours » à « Terminé » sur 1 ticket.', {exact: true}))
+        .toBeVisible({timeout: 1500})
+    }).toPass({timeout: 20000})
+    await alice.getByRole('button', {name: 'Tableau', exact: true}).click()
+
     const viewerSession=await browser.newContext({baseURL})
     try {
       const carol=await viewerSession.newPage()

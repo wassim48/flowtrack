@@ -8,6 +8,7 @@ import {Activity} from './Activity'
 import {watchBoard} from './watchBoard'
 import {BoardFilters,matchesFilters,emptyFilters,type Filters} from './BoardFilters'
 import {Sprints} from './Sprints'
+import {Reports} from './Reports'
 import {Members} from './Members'
 import {getTicketDraft, rebaseTicketDraft, splitTicketLabels, ticketFieldLabels, type FieldConflict, type TicketDraft, type TicketField} from './ticketDraft'
 import './style.css'
@@ -18,7 +19,7 @@ const priorities:Record<string,string> = {LOW:'Basse',MEDIUM:'Normale',HIGH:'Hau
 const types:Record<string,string> = {TASK:'Tâche',BUG:'Anomalie',STORY:'Récit utilisateur'}
 type Member = {id:number; name:string; role:string; currentUser:boolean}
 function ProjectBoard({project,onLostAccess}:{project:Project;onLostAccess:(id:number)=>void}) {
-  const [view,setView]=useState<'board'|'sprints'>('board')
+  const [view,setView]=useState<'board'|'sprints'|'reports'>('board')
   const [filters,setFilters]=useState<Filters>({...emptyFilters})
   const [members,setMembers]=useState<Member[]>([])
   const writable=members.some(m=>m.currentUser && m.role!=='VIEWER')
@@ -80,8 +81,13 @@ function ProjectBoard({project,onLostAccess}:{project:Project;onLostAccess:(id:n
     {error && <p className="notice" role="alert">{error}</p>}
     {!board && !error && <p role="status">Chargement du tableau…</p>}
     <p className="feedback" role="status">{feedback}</p>
-    <div className="project-views" role="group" aria-label="Vue du projet"><button aria-pressed={view==='board'} onClick={()=>setView('board')}>Tableau</button><button aria-pressed={view==='sprints'} onClick={()=>setView('sprints')}>Sprints</button></div>
+    <div className="project-views" role="group" aria-label="Vue du projet">
+      <button aria-pressed={view==='board'} onClick={()=>setView('board')}>Tableau</button>
+      <button aria-pressed={view==='sprints'} onClick={()=>setView('sprints')}>Sprints</button>
+      <button aria-pressed={view==='reports'} onClick={()=>setView('reports')}>Rapports</button>
+    </div>
     {view==='sprints' && <Sprints projectId={project.id} admin={members.some(m=>m.currentUser && m.role==='PROJECT_ADMIN')} revision={revision}/>}
+    {view==='reports' && <Reports projectId={project.id} revision={revision}/>}
     <div hidden={view!=='board'}>
     {board && <Members projectKey={project.projectKey} projectId={project.id} members={members} changed={()=>reload(n=>n+1)}/>}
     {board && writable && <NewTicket members={members} projectId={project.id} onCreated={key=>{setFeedback(key+' ajouté dans « À faire ».');reload(r=>r+1)}}/>}

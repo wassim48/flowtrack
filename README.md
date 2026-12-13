@@ -44,7 +44,10 @@ Open [FlowTrack on localhost:8088](http://localhost:8088). Sign in as `alice` or
 - Project-scoped membership with administrator, member and viewer roles, and protection against removing the last administrator.
 - Kanban tickets with descriptions, assignees, priorities, labels, due dates, story points, filters and drag and drop.
 - Sprint planning with one active sprint per project, explicit handling of unfinished tickets and preserved closing results.
+- Project reports with current ticket counts, average time from In progress to Done, and completion ratios from the last ten closed sprints.
 - Comments, ticket activity, an in-app inbox and authenticated live board updates, including membership changes and access revocation.
+
+The cycle average uses completed tickets with both transitions recorded in the activity history and shows how many tickets were measured. Sprint ratios use the ticket counts recorded at closure. [Reports integration test](backend/flowtrack-api/src/test/java/com/flowtrack/reports/ProjectReportIntegrationTest.java)
 
 ## Engineering
 
