@@ -18,6 +18,11 @@ public class NotificationController {
         return inbox.page(UUID.fromString(jwt.getSubject()),before);
     }
 
+    @GetMapping("/{id}/ticket")
+    public NotificationInbox.TicketLink openTicket(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
+        return inbox.openTicket(jwt, id);
+    }
+
     @PatchMapping("/{id}/read")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void read(@AuthenticationPrincipal Jwt jwt,@PathVariable long id) {

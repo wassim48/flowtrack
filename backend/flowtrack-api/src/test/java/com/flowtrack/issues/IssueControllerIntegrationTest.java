@@ -216,6 +216,43 @@ class IssueControllerIntegrationTest {
     }
 
     @Test
+    void notificationOpensOnlyItsRecipientsVisibleTicket() throws Exception {
+        String owner = UUID.randomUUID().toString();
+        String viewer = UUID.randomUUID().toString();
+        long project = createProject(owner, "NOTICE");
+        createIssue(owner, project, "Linked ticket");
+        mockMvc.perform(get("/api/me").with(user(viewer))).andExpect(status().isOk());
+        String membership = "{\"email\":\"" + viewer + "@test.local\",\"role\":\"VIEWER\"}";
+        mockMvc.perform(post("/api/projects/{id}/members", project).with(user(owner))
+                        .contentType(MediaType.APPLICATION_JSON).content(membership))
+                .andExpect(status().isCreated());
+        long notification = db.queryForObject("""
+                INSERT INTO notifications (event_id, recipient_id, project_id, actor_id, issue_key, kind, occurred_at)
+                SELECT gen_random_uuid(), u.id, p.id, p.created_by, 'NOTICE-1', 'COMMENT_MENTIONED', now()
+                FROM users u CROSS JOIN projects p WHERE u.keycloak_id = ? AND p.id = ?
+                RETURNING id
+                """, Long.class, UUID.fromString(viewer), project);
+        String target = "/api/notifications/" + notification + "/ticket";
+        mockMvc.perform(get(target).with(user(viewer))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.projectId").value(project))
+                .andExpect(jsonPath("$.ticket.issueKey").value("NOTICE-1"))
+                .andExpect(jsonPath("$.ticket.title").value("Linked ticket"));
+        mockMvc.perform(get(target).with(user(owner))).andExpect(status().isNotFound());
+
+        db.update("""
+                DELETE FROM project_members WHERE project_id=?
+                AND user_id=(SELECT id FROM users WHERE keycloak_id=?)
+                """, project, UUID.fromString(viewer));
+        mockMvc.perform(get(target).with(user(viewer))).andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/projects/{id}/members", project).with(user(owner))
+                        .contentType(MediaType.APPLICATION_JSON).content(membership))
+                .andExpect(status().isCreated());
+        mockMvc.perform(delete("/api/projects/{id}/issues/1", project).param("expectedVersion", "0").with(user(owner)))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get(target).with(user(viewer))).andExpect(status().isNotFound());
+    }
+
+    @Test
     void boardShowsOnlyProjectIssuesGroupedByCurrentStatus() throws Exception {
         String owner = UUID.randomUUID().toString();
         Long project = createProject(owner, "BOARD");

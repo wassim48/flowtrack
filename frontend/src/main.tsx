@@ -18,7 +18,12 @@ const message = (e:unknown) => e instanceof Error ? e.message : 'Connexion impos
 const priorities:Record<string,string> = {LOW:'Basse',MEDIUM:'Normale',HIGH:'Haute',CRITICAL:'Critique'}
 const types:Record<string,string> = {TASK:'Tâche',BUG:'Anomalie',STORY:'Récit utilisateur'}
 type Member = {id:number; name:string; role:string; currentUser:boolean}
-function ProjectBoard({project,onLostAccess}:{project:Project;onLostAccess:(id:number)=>void}) {
+function ProjectBoard({project,onLostAccess,notificationTicket,setNotificationTicket}:{
+  project:Project
+  onLostAccess:(id:number)=>void
+  notificationTicket:Ticket|null
+  setNotificationTicket:(ticket:Ticket|null)=>void
+}) {
   const [view,setView]=useState<'board'|'sprints'|'reports'>('board')
   const [filters,setFilters]=useState<Filters>({...emptyFilters})
   const [members,setMembers]=useState<Member[]>([])
@@ -43,6 +48,13 @@ function ProjectBoard({project,onLostAccess}:{project:Project;onLostAccess:(id:n
   const [feedback,setFeedback] = useState('')
   const [revision,reload] = useState(0)
   const boardRequest=useRef<AbortController|null>(null)
+  useEffect(()=>{
+    if (!notificationTicket || !board) return
+    setView('board')
+    setHistory(null)
+    setEditing(notificationTicket)
+    setNotificationTicket(null)
+  },[notificationTicket,board,setNotificationTicket])
   useEffect(()=>watchBoard(project.id,()=>reload(n=>n+1)),[project.id])
   useEffect(() => {
     const controller = new AbortController()
@@ -363,9 +375,18 @@ function Workspace(){
   const [projects,setProjects] = useState<Project[]|null>(null)
   const [id,select] = useState(0)
   const [error,setError] = useState('')
+  const [notificationTicket,setNotificationTicket] = useState<Ticket|null>(null)
   const [username,setUsername]=useState<string>(()=>auth.tokenParsed?.preferred_username || auth.tokenParsed?.email || '')
   const storageKey='flowtrack:project:'+auth.subject
-  function chooseProject(id:number){select(id);sessionStorage.setItem(storageKey,String(id));setCreating(false)}
+  function chooseProject(id:number){select(id);sessionStorage.setItem(storageKey,String(id));setCreating(false);setNotificationTicket(null)}
+  async function openNotificationTicket({projectId,ticket}:{projectId:number;ticket:Ticket},signal:AbortSignal){
+    const visibleProjects=await api<Project[]>('/projects',{signal})
+    if (signal.aborted) return
+    if (!visibleProjects.some(project=>project.id===projectId)) throw new ApiError(403,'Accès retiré.')
+    setProjects(visibleProjects)
+    chooseProject(projectId)
+    setNotificationTicket(ticket)
+  }
   useEffect(()=>{api<{username:string;email:string}>('/me').then(profile=>{setUsername(profile.username || profile.email);return api<Project[]>('/projects')}).then(rows=>{setProjects(rows);select(rows.find(p=>p.id===Number(sessionStorage.getItem(storageKey)))?.id || rows[0]?.id || 0)}).catch(e=>setError(message(e)))},[])
   function lostAccess(projectId:number){
     setProjects(rows=>rows?.filter(p=>p.id!==projectId) || [])
@@ -374,8 +395,8 @@ function Workspace(){
   }
   function created(p:Project){setProjects(list=>[...(list || []),p]);chooseProject(p.id)}
   const project=projects?.find(p=>p.id===id)
-  return <><nav><strong>FlowTrack</strong>{projects?.length ? <label>Projet <select value={id} onChange={e=>{chooseProject(Number(e.target.value))}}>{projects.map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</select></label> : null}{!!projects?.length && <button onClick={()=>setCreating(!creating)}>{creating ? "Retour au tableau" : "+ Nouveau projet"}</button>}<span className="session-account">Compte connecté : <b>{username || 'Chargement…'}</b></span><Inbox/><button onClick={()=>auth.logout({redirectUri:location.origin})}>Déconnexion</button></nav>
-  {creating ? <main><FirstProject onCreated={created}/></main> : project ? <ProjectBoard key={project.id} project={project} onLostAccess={lostAccess}/> : <main><h1>Mes projets</h1><p role="status">{error || (projects ? 'Aucun projet associé à votre compte.' : 'Chargement des projets…')}</p>{projects?.length===0 && <FirstProject onCreated={created}/>}{error && <button onClick={()=>location.reload()}>Réessayer</button>}</main>}</>
+  return <><nav><strong>FlowTrack</strong>{projects?.length ? <label>Projet <select value={id} onChange={e=>{chooseProject(Number(e.target.value))}}>{projects.map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</select></label> : null}{!!projects?.length && <button onClick={()=>setCreating(!creating)}>{creating ? "Retour au tableau" : "+ Nouveau projet"}</button>}<span className="session-account">Compte connecté : <b>{username || 'Chargement…'}</b></span><Inbox onOpenTicket={openNotificationTicket}/><button onClick={()=>auth.logout({redirectUri:location.origin})}>Déconnexion</button></nav>
+  {creating ? <main><FirstProject onCreated={created}/></main> : project ? <ProjectBoard key={project.id} project={project} onLostAccess={lostAccess} notificationTicket={notificationTicket} setNotificationTicket={setNotificationTicket}/> : <main><h1>Mes projets</h1><p role="status">{error || (projects ? 'Aucun projet associé à votre compte.' : 'Chargement des projets…')}</p>{projects?.length===0 && <FirstProject onCreated={created}/>}{error && <button onClick={()=>location.reload()}>Réessayer</button>}</main>}</>
 }
 const root=createRoot(document.getElementById('root')!)
 root.render(<main><p role="status">Connexion à FlowTrack…</p></main>)

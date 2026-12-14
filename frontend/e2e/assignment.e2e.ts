@@ -262,6 +262,15 @@ test('Alice assigne un ticket à Bob, qui le déplace en cours',async ({browser,
     }).toPass({timeout: 20000})
     await alice.getByRole('button', {name: 'Tableau', exact: true}).click()
 
+    await alice.getByRole('combobox', {name: 'Projet', exact: true}).selectOption({label: 'Autre projet'})
+    await expect(alice.getByRole('heading', {name: 'Autre projet'})).toBeVisible()
+    await aliceInbox.click()
+    await alice.getByRole('button', {name: 'Ouvrir TEST-1', exact: true}).click()
+    await expect(alice.getByRole('heading', {name: 'Collaboration'})).toBeVisible()
+    const linkedTicket = alice.getByRole('dialog', {name: 'TEST-1'})
+    await expect(linkedTicket.getByLabel('Titre')).toHaveValue('Vérifier la connexion')
+    await linkedTicket.getByRole('button', {name: 'Fermer', exact: true}).click()
+
     const viewerSession=await browser.newContext({baseURL})
     try {
       const carol=await viewerSession.newPage()
