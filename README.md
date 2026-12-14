@@ -150,7 +150,7 @@ The browser scenario runs the packaged stack in an isolated Docker Compose proje
 
 ## Design notes
 
-- [Redis board cache](docs/kanban-redis.md)
+- [Redis board cache and reproducible read benchmark](docs/kanban-redis.md)
 - [Event catalog](docs/event-catalog.md)
 - [Sprint lifecycle](docs/sprints.md)
 - [Local Prometheus and Grafana dashboard](docs/monitoring.md)

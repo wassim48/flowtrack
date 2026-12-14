@@ -4,10 +4,12 @@ package com.flowtrack.issues;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -16,9 +18,13 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.util.Arrays;
+import java.util.Locale;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -86,6 +92,70 @@ class IssueControllerIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private StringRedisTemplate redisClient;
+
+    @Test
+    @EnabledIfSystemProperty(named = "flowtrack.board.benchmark", matches = "true")
+    void measureBoardReadsAcrossRedisModes() throws Exception {
+        String owner = UUID.randomUUID().toString();
+        long project = createProject(owner, "BENCH");
+        assertEquals(1000, db.update("""
+                INSERT INTO issues (project_id, issue_number, title, description, status, reporter_id)
+                SELECT p.id, n, 'Benchmark ticket ' || n, repeat('Synthetic description. ', 8),
+                       (ARRAY['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'])[1 + n % 4], p.created_by
+                FROM projects p CROSS JOIN generate_series(1, 1000) AS fixture(n)
+                WHERE p.id = ?
+                """, project));
+
+        String url = "/api/projects/" + project + "/board";
+        var request = get(url).with(user(owner));
+        var initial = mockMvc.perform(request).andExpect(status().isOk())
+                .andExpect(jsonPath("$.TODO", hasSize(250)))
+                .andExpect(jsonPath("$.IN_PROGRESS", hasSize(250)))
+                .andExpect(jsonPath("$.REVIEW", hasSize(250)))
+                .andExpect(jsonPath("$.DONE", hasSize(250)))
+                .andReturn().getResponse().getContentAsByteArray();
+        var keys = redisClient.keys("flowtrack:board:*:" + project + ":*");
+        assertEquals(1, keys.size(), "The initial read warmed the benchmark project");
+        String key = keys.iterator().next();
+
+        System.out.printf(Locale.ROOT, "Board benchmark: 1000 tickets, %d response bytes%n", initial.length);
+        System.out.println("Redis mode | Samples | p50 (ms) | p95 (ms)");
+        measureBoardMode(url, owner, initial, "hit", 15, () -> {});
+        measureBoardMode(url, owner, initial, "miss", 15, () -> redisClient.delete(key));
+
+        var docker = redis.getDockerClient();
+        docker.pauseContainerCmd(redis.getContainerId()).exec();
+        try {
+            measureBoardMode(url, owner, initial, "unavailable", 3, () -> {});
+        } finally {
+            docker.unpauseContainerCmd(redis.getContainerId()).exec();
+        }
+    }
+
+    private void measureBoardMode(String url, String owner, byte[] expected, String result, int warmup,
+                                  Runnable prepare) throws Exception {
+        var counter = metrics.counter("flowtrack.board.cache", "result", result);
+        var samples = new long[60];
+        double before = counter.count();
+        for (int i = -warmup; i < samples.length; i++) {
+            prepare.run();
+            var request = get(url).with(user(owner));
+            long start = System.nanoTime();
+            var response = mockMvc.perform(request).andReturn().getResponse();
+            long elapsed = System.nanoTime() - start;
+            assertEquals(200, response.getStatus());
+            assertArrayEquals(expected, response.getContentAsByteArray(), "The board payload must match");
+            if (i >= 0) samples[i] = elapsed;
+        }
+        assertEquals(warmup + samples.length, counter.count() - before, "Every read must use the expected cache path");
+        Arrays.sort(samples);
+        System.out.printf(Locale.ROOT, "%s | %d | %.3f | %.3f%n", result, samples.length,
+                samples[(int) Math.ceil(0.50 * samples.length) - 1] / 1_000_000.0,
+                samples[(int) Math.ceil(0.95 * samples.length) - 1] / 1_000_000.0);
+    }
 
     private SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor user(
             String subject
