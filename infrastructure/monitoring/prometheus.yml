@@ -18,3 +18,7 @@ scrape_configs:
       password_file: /run/secrets/flowtrack_scrape_password
     static_configs:
       - targets: ["host.docker.internal:8080"]
+
+  - job_name: flowtrack-kafka
+    static_configs:
+      - targets: ["kafka-exporter:9308"]

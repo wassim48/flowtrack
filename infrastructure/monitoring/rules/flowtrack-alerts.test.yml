@@ -89,3 +89,61 @@ tests:
       - eval_time: 2m
         alertname: FlowTrackOutboxDeliveryDelayed
         exp_alerts: []
+
+  - name: durable consumer lag sums measured partitions and clears when caught up
+    interval: 15s
+    input_series:
+      - series: 'up{job="flowtrack-kafka",instance="kafka-exporter:9308"}'
+        values: '1+0x9'
+      - series: 'kafka_consumergroup_lag{job="flowtrack-kafka",instance="kafka-exporter:9308",consumergroup="flowtrack-notifications-v1",topic="flowtrack.issue.events",partition="0"}'
+        values: '60+0x8 0'
+      - series: 'kafka_consumergroup_lag{job="flowtrack-kafka",instance="kafka-exporter:9308",consumergroup="flowtrack-notifications-v1",topic="flowtrack.comment.events",partition="0"}'
+        values: '41+0x8 0'
+      - series: 'kafka_consumergroup_lag{job="flowtrack-kafka",instance="kafka-exporter:9308",consumergroup="flowtrack-notifications-v1",topic="flowtrack.issue.events",partition="1"}'
+        values: '-1+0x9'
+      - series: 'kafka_consumergroup_lag{job="flowtrack-kafka",instance="kafka-exporter:9308",consumergroup="flowtrack-activity-v1",topic="flowtrack.issue.events",partition="0"}'
+        values: '100+0x9'
+      - series: 'kafka_consumergroup_lag{job="flowtrack-kafka",instance="kafka-exporter:9308",consumergroup="flowtrack-live-demo",topic="flowtrack.issue.events",partition="0"}'
+        values: '500+0x9'
+      - series: 'kafka_consumergroup_lag{job="flowtrack-kafka",instance="kafka-exporter:9308",consumergroup="flowtrack-notifications-v1",topic="flowtrack.issue.events.dlt",partition="0"}'
+        values: '500+0x9'
+    promql_expr_test:
+      - expr: 'flowtrack_kafka_consumer_lag_records{consumergroup="flowtrack-notifications-v1"}'
+        eval_time: 15s
+        exp_samples:
+          - labels: 'flowtrack_kafka_consumer_lag_records{job="flowtrack-kafka",instance="kafka-exporter:9308",consumergroup="flowtrack-notifications-v1"}'
+            value: 101
+    alert_rule_test:
+      - eval_time: 1m45s
+        alertname: FlowTrackKafkaConsumerLagHigh
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: FlowTrackKafkaConsumerLagHigh
+        exp_alerts:
+          - exp_labels:
+              job: flowtrack-kafka
+              instance: kafka-exporter:9308
+              consumergroup: flowtrack-notifications-v1
+              severity: warning
+            exp_annotations:
+              summary: "Kafka consumer group flowtrack-notifications-v1 is falling behind"
+              description: "More than 100 records have been pending for two minutes. Check consumer activity, processing errors and PostgreSQL health."
+      - eval_time: 2m15s
+        alertname: FlowTrackKafkaConsumerLagHigh
+        exp_alerts: []
+
+  - name: consumer lag is unavailable when the exporter scrape fails
+    interval: 15s
+    input_series:
+      - series: 'up{job="flowtrack-kafka",instance="kafka-exporter:9308"}'
+        values: '1+0x3 0+0x5'
+      - series: 'kafka_consumergroup_lag{job="flowtrack-kafka",instance="kafka-exporter:9308",consumergroup="flowtrack-activity-v1",topic="flowtrack.issue.events",partition="0"}'
+        values: '150+0x9'
+    promql_expr_test:
+      - expr: 'flowtrack_kafka_consumer_lag_records'
+        eval_time: 1m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: FlowTrackKafkaConsumerLagHigh
+        exp_alerts: []

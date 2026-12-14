@@ -21,3 +21,23 @@ groups:
         annotations:
           summary: "A FlowTrack outbox event has been pending for over five minutes"
           description: "Check whether the outbox publisher is running, then check Kafka health and the API logs for deferred deliveries."
+
+      - record: flowtrack_kafka_consumer_lag_records
+        expr: |
+          sum by (job, instance, consumergroup) (
+            (kafka_consumergroup_lag{
+              job="flowtrack-kafka",
+              consumergroup=~"flowtrack-(activity|notifications)-v1",
+              topic=~"flowtrack[.](issue|comment)[.]events"
+            } >= 0)
+            and on (job, instance) (up{job="flowtrack-kafka"} == 1)
+          )
+
+      - alert: FlowTrackKafkaConsumerLagHigh
+        expr: flowtrack_kafka_consumer_lag_records{job="flowtrack-kafka"} > 100
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Kafka consumer group {{ $labels.consumergroup }} is falling behind"
+          description: "More than 100 records have been pending for two minutes. Check consumer activity, processing errors and PostgreSQL health."

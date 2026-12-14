@@ -25,6 +25,8 @@ Open a project board and refresh it twice within a minute to generate cache miss
 
 The dead-letter graph shows messages published to Kafka quarantine topics over five minutes. Each consumer group can quarantine the same event independently, so the metric counts confirmed publications. Use the source topic, partition, offset and group in the message headers when investigating. [Kafka event catalog](event-catalog.md)
 
+The consumer lag graph shows how many Kafka records remain after the last committed offset for the activity and notification groups. Kafka Exporter talks to the broker over the Compose network and can retrieve offsets while a consumer is stopped. The graph sums the measured partitions for the issue and comment topics. A partition with an unknown or negative lag contributes no value. Compare consumer lag with pending outbox age to locate the delay before Kafka publication or during consumption. [Kafka Exporter metrics](https://github.com/danielqsj/kafka_exporter/blob/v1.12.0/README.md#consumer-groups)
+
 The monitoring UI ports bind to loopback. This setup uses HTTP for collection on the development machine and a local password file ignored by Git. A shared deployment needs its own network policy, protected dashboards, HTTPS or a private authenticated scrape network, and managed secrets.
 
 ## Alerts and first checks
@@ -35,6 +37,7 @@ Open [Prometheus Alerts](http://localhost:9090/alerts) directly or from the Graf
 | --- | --- | --- |
 | `FlowTrackScrapeUnavailable` | The scrape fails or the FlowTrack target is missing for 2 minutes. | Check [API health](http://localhost:8080/actuator/health) and the last scrape error in [Prometheus Targets](http://localhost:9090/targets). Verify the API profile and scrape credentials if the error is HTTP 401. |
 | `FlowTrackOutboxDeliveryDelayed` | The API remains reachable and the oldest unpublished event is more than 5 minutes old for 1 continuous minute. | Check whether the outbox publisher is running, check Kafka health in `docker compose ps`, and look for `Kafka delivery deferred` in the API logs. After recovery, confirm the outbox drains and the alert clears. |
+| `FlowTrackKafkaConsumerLagHigh` | A monitored group has more than 100 records of measured lag for 2 minutes. | Check which group is affected, then inspect consumer errors and database health. Confirm that the lag drops after the group catches up. If the panel has no data, check the `flowtrack-kafka` target and whether the groups have committed offsets. |
 
 Alertmanager groups alerts by alert name and job, then delivers both firing and resolved notifications to [the local Mailpit inbox](http://localhost:8025). The first notification waits 10 seconds for related alerts. Changes to an existing group are sent at 30-second intervals. Unchanged alerts repeat after four hours.
 
@@ -54,5 +57,7 @@ $image = $config.services.prometheus.image
 $rulesDir = Join-Path $PWD 'monitoring/rules'
 docker run --rm --entrypoint promtool --mount "type=bind,src=$rulesDir,dst=/rules,readonly" $image test rules /rules/flowtrack-alerts.test.yml
 ```
+
+From the repository root, run `python infrastructure/monitoring/test_kafka_lag.py` to reproduce the CI check against real Kafka. The test publishes five records to a temporary broker, reads one with the notification group, verifies four records of lag, then consumes the rest and verifies zero.
 
 References include [Spring Boot Actuator endpoints](https://docs.spring.io/spring-boot/3.5/reference/actuator/endpoints.html), [Prometheus scrape configuration](https://prometheus.io/docs/prometheus/latest/configuration/configuration/), [Grafana provisioning](https://grafana.com/docs/grafana/latest/administration/provisioning/).

@@ -20,7 +20,7 @@ permissions:
 jobs:
   prometheus:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
       - uses: actions/checkout@v4
       - name: Validate scrape config and test alert rules
@@ -40,3 +40,5 @@ jobs:
           docker run --rm --entrypoint amtool \
             --mount "type=bind,src=$PWD/monitoring,dst=/monitoring,readonly" \
             "$image" check-config /monitoring/alertmanager.yml
+      - name: Verify consumer lag against a real Kafka broker
+        run: python3 infrastructure/monitoring/test_kafka_lag.py

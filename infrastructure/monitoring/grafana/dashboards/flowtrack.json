@@ -332,6 +332,42 @@
           "range": true
         }
       ]
+    },
+    {
+      "id": 10,
+      "title": "Retard des consommateurs Kafka",
+      "description": "Écart entre la fin des partitions et les offsets validés, en nombre de messages par groupe.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "flowtrack-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowtrack-prometheus"
+          },
+          "expr": "flowtrack_kafka_consumer_lag_records{job=\"flowtrack-kafka\"}",
+          "legendFormat": "{{consumergroup}}",
+          "range": true
+        }
+      ]
     }
   ],
   "links": [

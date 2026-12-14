@@ -128,7 +128,7 @@ Monitoring and security configuration are described in the [security guide](docs
 
 ## Local monitoring
 
-The optional monitoring stack tracks API availability and latency, Redis cache outcomes, connected SSE clients and Kafka outbox delivery. Prometheus evaluates the alert rules and Alertmanager sends firing and resolved alerts to the local Mailpit inbox. See the [monitoring guide](docs/monitoring.md) to start the stack and inspect alerts.
+The optional monitoring stack tracks API availability and latency, Redis cache outcomes, connected SSE clients, Kafka outbox delivery and consumer lag. Prometheus evaluates the alert rules and Alertmanager sends firing and resolved alerts to the local Mailpit inbox. See the [monitoring guide](docs/monitoring.md) to start the stack and inspect alerts.
 
 ## Validation
 
