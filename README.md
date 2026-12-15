@@ -14,6 +14,8 @@ For the prebuilt, prefilled demo, download the [latest release](https://github.c
 
 [Watch the full demo (1:28, English captions)](docs/images/flowtrack-live-demo.mp4) · [Read the walkthrough](docs/demo.md#video-walkthrough) · [Inspect the Kafka recovery test](backend/flowtrack-api/src/test/java/com/flowtrack/events/OutboxIntegrationTest.java)
 
+[See a Kafka consumer catch up in Grafana](docs/monitoring.md#kafka-lag-and-recovery)
+
 ![Bob moves a ticket to In progress and the open Kanban board updates for Alice](docs/images/flowtrack-live-preview.gif)
 
 ## What to review

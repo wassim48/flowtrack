@@ -29,6 +29,14 @@ The consumer lag graph shows how many Kafka records remain after the last commit
 
 The monitoring UI ports bind to loopback. This setup uses HTTP for collection on the development machine and a local password file ignored by Git. A shared deployment needs its own network policy, protected dashboards, HTTPS or a private authenticated scrape network, and managed secrets.
 
+## Kafka lag and recovery
+
+In the isolated monitoring demo, the notification group had caught up before
+120 synthetic records were published. Prometheus recorded 120 records of lag
+while the consumer was stopped and returned to zero after it read the backlog.
+
+![Grafana panel showing notification consumer lag rising from zero to 120 records and returning to zero](images/kafka-consumer-lag.png)
+
 ## Alerts and first checks
 
 Open [Prometheus Alerts](http://localhost:9090/alerts) directly or from the Grafana dashboard. Prometheus shows an alert as pending while the condition is within its waiting period and as firing once that period has elapsed.

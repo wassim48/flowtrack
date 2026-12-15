@@ -1,0 +1,4 @@
+# Public Keycloak user IDs for the Alice, Bob, and Carol release fixtures.
+f55cbe957dd03a4080080ac7bcad721910b1fcd0:backend/flowtrack-api/src/main/resources/db/demo/R__seed_release_demo.sql:generic-api-key:22
+f55cbe957dd03a4080080ac7bcad721910b1fcd0:backend/flowtrack-api/src/main/resources/db/demo/R__seed_release_demo.sql:generic-api-key:23
+f55cbe957dd03a4080080ac7bcad721910b1fcd0:backend/flowtrack-api/src/main/resources/db/demo/R__seed_release_demo.sql:generic-api-key:24
