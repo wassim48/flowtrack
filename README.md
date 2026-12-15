@@ -8,6 +8,8 @@ FlowTrack is a full-stack issue tracker for teams that organize work in projects
 
 [Run it locally](#run-the-docker-demo) · [Explore the architecture](#architecture)
 
+For the prebuilt, prefilled demo, download the [latest release](https://github.com/wassim48/flowtrack/releases/latest) and follow the [installation guide](docs/release.md).
+
 ## Live demo
 
 [Watch the full demo (1:28, English captions)](docs/images/flowtrack-live-demo.mp4) · [Read the walkthrough](docs/demo.md#video-walkthrough) · [Inspect the Kafka recovery test](backend/flowtrack-api/src/test/java/com/flowtrack/events/OutboxIntegrationTest.java)
